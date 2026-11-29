@@ -1,14 +1,14 @@
 # Contrato API v1 — para revisión humana
 
-La versión identifica el documento. Las rutas conservan el prefijo `/api`. El arranque actual sirve health y aplica el manejo de errores de #17. Los ejemplos de negocio describen los payloads que se implementarán en las fases indicadas. Todos los importes con sufijo `Minor` se expresan como enteros en centavos de boliviano. [#18 / F1-05](https://github.com/maycol18ap/Pachamole/issues/18).
+La versión identifica el documento. Las rutas conservan el prefijo `/api`. En la rama del PR #25, Express sirve `GET /api/health` y `GET /api/products` y aplica el manejo de errores de #17. Las demás rutas siguen previstas para las fases indicadas. Todos los importes con sufijo `Minor` se expresan como enteros en centavos de boliviano. [#18 / F1-05](https://github.com/maycol18ap/Pachamole/issues/18).
 
 ## GET /api/products
 
-**Previsto en F2-01.** Primer consumo desde React (F2-03).
+**Implementado en F2-01 (PR #25).** El consumo desde React está previsto en F2-03.
 
-**Acceso.** Público, sin sesión. **Entrada.** Sin cuerpo. Query opcional `limit` (entero de 1 a 100, por defecto 50) y `offset` (entero no negativo, por defecto 0). Parámetros inválidos devuelven `422 VALIDATION_ERROR`.
+**Acceso.** Público, sin sesión. **Entrada.** Sin cuerpo. Query opcional `limit` (entero de 1 a 100, por defecto 50) y `offset` (entero de 0 a `Number.MAX_SAFE_INTEGER`, por defecto 0). Cada parámetro, si se envía, admite un único valor compuesto solo por dígitos decimales. Los valores inválidos devuelven `422 VALIDATION_ERROR`, con el campo y el mensaje en `error.details`, antes de consultar PostgreSQL.
 
-**Respuesta.** `200 OK` con `products` y `nextOffset` (entero para la siguiente página o `null`). Express consulta el catálogo persistido y devuelve solo productos activos, también cuando están agotados. Orden estable por slug de categoría, nombre y UUID. Cada producto incluye `productId` (UUID), `name`, `category` (`slug` y `name`), `priceMinor` (entero no negativo en centavos de boliviano) y `available` (booleano). Un fallo inesperado devuelve `500 INTERNAL_ERROR` con el formato común.
+**Respuesta.** `200 OK` con `products` y `nextOffset` (`offset + limit` cuando hay otra página o `null` al llegar al final). Express consulta PostgreSQL y devuelve solo productos activos, también cuando están agotados. Orden estable por slug de categoría, nombre y UUID. Cada producto incluye `productId` (UUID), `name`, `category` (`slug` y `name`), `priceMinor` (entero no negativo en centavos de boliviano) y `available` (booleano). Un fallo inesperado devuelve `500 INTERNAL_ERROR` con el formato común.
 
 Ejemplo de contrato para un catálogo de dos productos. Ambos UUID y precios provienen del seed ficticio de #16.
 
