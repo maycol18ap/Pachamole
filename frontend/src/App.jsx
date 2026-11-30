@@ -1,121 +1,116 @@
-import { useState } from 'react'
-import heroImg from './assets/hero.png'
-import reactLogo from './assets/react.svg'
-import viteLogo from './assets/vite.svg'
+import { useEffect, useState } from 'react'
+import { fetchProducts } from './services/products.js'
 import './App.css'
 
+const priceFormatter = new Intl.NumberFormat('es-BO', {
+  style: 'currency',
+  currency: 'BOB',
+})
+
 function App() {
-  const [count, setCount] = useState(0)
+  const [products, setProducts] = useState([])
+  const [nextOffset, setNextOffset] = useState(null)
+  const [requestedOffset, setRequestedOffset] = useState(0)
+  const [error, setError] = useState(null)
+  const [selectedIds, setSelectedIds] = useState(() => new Set())
+  const isLoading = requestedOffset !== null
+
+  useEffect(() => {
+    if (requestedOffset === null) return
+
+    const controller = new AbortController()
+
+    async function loadPage() {
+      try {
+        const page = await fetchProducts(requestedOffset, controller.signal)
+        if (controller.signal.aborted) return
+
+        setProducts((current) => {
+          const productsById = new Map(current.map((product) => [product.productId, product]))
+          for (const product of page.products) {
+            productsById.set(product.productId, product)
+          }
+          return [...productsById.values()]
+        })
+        setNextOffset(page.nextOffset)
+      } catch (cause) {
+        if (!controller.signal.aborted) setError(cause.message)
+      } finally {
+        if (!controller.signal.aborted) setRequestedOffset(null)
+      }
+    }
+
+    loadPage()
+    return () => controller.abort()
+  }, [requestedOffset])
+
+  function requestPage(offset) {
+    setError(null)
+    setRequestedOffset(offset)
+  }
+
+  function toggleProduct(product) {
+    if (!product.available) return
+
+    setSelectedIds((current) => {
+      const updated = new Set(current)
+      if (updated.has(product.productId)) updated.delete(product.productId)
+      else updated.add(product.productId)
+      return updated
+    })
+  }
 
   return (
-    <>
-      <section id="center">
-        <div className="hero">
-          <img src={heroImg} className="base" width="170" height="179" alt="" />
-          <img src={reactLogo} className="framework" alt="React logo" />
-          <img src={viteLogo} className="vite" alt="Vite logo" />
-        </div>
-        <div>
-          <h1>Get started</h1>
-          <p>
-            Edit <code>src/App.jsx</code> and save to test <code>HMR</code>
-          </p>
-        </div>
-        <button
-          type="button"
-          className="counter"
-          onClick={() => setCount((count) => count + 1)}
-        >
-          Count is {count}
-        </button>
-      </section>
+    <main className="catalog">
+      <h1>Menú Pachamole</h1>
 
-      <div className="ticks"></div>
-
-      <section id="next-steps">
-        <div id="docs">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#documentation-icon"></use>
-          </svg>
-          <h2>Documentation</h2>
-          <p>Your questions, answered</p>
-          <ul>
-            <li>
-              <a href="https://vite.dev/" target="_blank">
-                <img className="logo" src={viteLogo} alt="" />
-                Explore Vite
-              </a>
-            </li>
-            <li>
-              <a href="https://react.dev/" target="_blank">
-                <img className="button-icon" src={reactLogo} alt="" />
-                Learn more
-              </a>
-            </li>
-          </ul>
+      {requestedOffset === 0 && <p role="status">Cargando catálogo…</p>}
+      {error && nextOffset === null && (
+        <div className="catalog-actions">
+          <p role="alert">{error}</p>
+          <button type="button" onClick={() => requestPage(0)}>Reintentar</button>
         </div>
-        <div id="social">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#social-icon"></use>
-          </svg>
-          <h2>Connect with us</h2>
-          <p>Join the Vite community</p>
-          <ul>
-            <li>
-              <a href="https://github.com/vitejs/vite" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#github-icon"></use>
-                </svg>
-                GitHub
-              </a>
-            </li>
-            <li>
-              <a href="https://chat.vite.dev/" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#discord-icon"></use>
-                </svg>
-                Discord
-              </a>
-            </li>
-            <li>
-              <a href="https://x.com/vite_js" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#x-icon"></use>
-                </svg>
-                X.com
-              </a>
-            </li>
-            <li>
-              <a href="https://bsky.app/profile/vite.dev" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#bluesky-icon"></use>
-                </svg>
-                Bluesky
-              </a>
-            </li>
-          </ul>
-        </div>
-      </section>
+      )}
+      {!isLoading && !error && products.length === 0 && (
+        <p role="status">El catálogo está vacío por el momento.</p>
+      )}
 
-      <div className="ticks"></div>
-      <section id="spacer"></section>
-    </>
+      {products.length > 0 && (
+        <ul className="product-list">
+          {products.map((product) => {
+            const isSelected = product.available && selectedIds.has(product.productId)
+            const action = isSelected ? 'Quitar' : 'Agregar'
+
+            return (
+              <li className="product-card" key={product.productId}>
+                <span className="product-category">{product.category.name}</span>
+                <h2>{product.name}</h2>
+                <p className="product-price">{priceFormatter.format(product.priceMinor / 100)}</p>
+                {!product.available && <p>Agotado</p>}
+                <button
+                  type="button"
+                  aria-label={`${action} ${product.name}`}
+                  disabled={!product.available}
+                  onClick={() => toggleProduct(product)}
+                >
+                  {action}
+                </button>
+              </li>
+            )
+          })}
+        </ul>
+      )}
+
+      {nextOffset !== null && (
+        <div className="catalog-actions">
+          {error && <p role="alert">{error}</p>}
+          {isLoading && <p role="status">Cargando más productos…</p>}
+          <button type="button" disabled={isLoading} onClick={() => requestPage(nextOffset)}>
+            {error ? 'Reintentar carga de más productos' : 'Cargar más'}
+          </button>
+        </div>
+      )}
+    </main>
   )
 }
 
