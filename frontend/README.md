@@ -1,20 +1,25 @@
-# React + Vite
+# Frontend de Pachamole
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+## Arranque del catálogo
 
-Currently, two official plugins are available:
+1. Sigue el [arranque desde un clon nuevo](../README.md#primer-arranque-en-local). Prepara una base PostgreSQL local descartable, aplica la migración y carga los nueve productos con `pnpm --dir backend db:seed`. [Guía de PostgreSQL y del seed](../backend/prisma/README.md).
+2. Desde la raíz, ejecuta `pnpm --dir backend db:check` para comprobar la conexión a PostgreSQL. Inicia `pnpm --dir backend dev` y, en otra terminal, `pnpm --dir frontend dev --strictPort`.
+3. Abre `http://localhost:5173`, el origen permitido por el CORS de Express. Si el puerto está ocupado, libéralo antes de arrancar Vite.
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+El navegador usa `http://localhost:3000` como URL base de Express. Para cambiarla, copia `frontend/.env.example` a `frontend/.env.local` y ajusta `VITE_API_BASE_URL` sin incluir el sufijo `/api`. Vuelve a iniciar Vite después de cambiarla. Para el build, establece la variable antes de compilar. Las variables `VITE_*` son públicas.
 
-## React Compiler
+Si el menú muestra «Ocurrió un error interno», consulta `curl -i http://localhost:3000/api/products` con Express iniciado. Un `500 INTERNAL_ERROR` viene del servidor. Comprueba que PostgreSQL esté iniciado, que `backend/.env` tenga una `DATABASE_URL` válida y que la migración se haya aplicado a la base configurada. `/api/health` solo comprueba que Express responde.
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+## Comprobación manual
+
+- Con el seed cargado, abre el menú. Aparecen seis productos con precios en bolivianos. El combo Nachos Pacha figura como «Agotado» y su botón está deshabilitado. «Cargar más» muestra los tres productos restantes.
+- Detén Express antes de abrir el menú. Debe aparecer un mensaje de error con «Reintentar». Vuelve a iniciar Express y pulsa el botón para recuperar el catálogo.
+- Detén Express después de cargar los primeros seis productos. Pulsa «Cargar más» y verifica que los productos visibles sigan en pantalla. Inicia Express y pulsa «Reintentar carga de más productos».
 
 ## Comandos del frontend
 
-Pachamole usa JavaScript/JSX. Desde la raíz del workspace, ejecuta
-`pnpm --dir frontend dev` para arrancar Vite,
-`pnpm --dir frontend lint` para revisar el código y
-`pnpm --dir frontend build` para compilar.
-Consulta el [arranque desde un clon nuevo](../README.md#primer-arranque-en-local).
+```bash
+pnpm --dir frontend lint
+pnpm --dir frontend test
+pnpm --dir frontend build
+```
