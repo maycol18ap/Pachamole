@@ -1,5 +1,7 @@
 import { useEffect, useReducer, useState } from 'react'
+import Checkout from './Checkout.jsx'
 import { cartReducer, summarizeCart } from './cart.js'
+import { emptyCheckoutDraft } from './checkout.js'
 import { fetchProducts } from './services/products.js'
 import './App.css'
 
@@ -12,6 +14,15 @@ function formatPrice(priceMinor) {
   return priceFormatter.format(priceMinor / 100)
 }
 
+function EmptyCart() {
+  return (
+    <div className="cart-summary">
+      <p role="status">Tu carrito está vacío.</p>
+      <a href="#/">Volver al menú</a>
+    </div>
+  )
+}
+
 function Cart({ products, cart, dispatch }) {
   const { lines, subtotalMinor } = summarizeCart(products, cart)
 
@@ -20,7 +31,7 @@ function Cart({ products, cart, dispatch }) {
       <h1>Carrito</h1>
 
       {lines.length === 0 ? (
-        <p role="status">Tu carrito está vacío.</p>
+        <EmptyCart />
       ) : (
         <>
           <ul className="product-list">
@@ -64,6 +75,7 @@ function Cart({ products, cart, dispatch }) {
               Subtotal estimado: {formatPrice(subtotalMinor)}
             </p>
             <p>El servidor confirmará el subtotal al registrar el pedido.</p>
+            <a className="catalog-button" href="#/checkout">Continuar a los datos de entrega</a>
           </div>
         </>
       )}
@@ -77,8 +89,12 @@ function App() {
   const [requestedOffset, setRequestedOffset] = useState(0)
   const [error, setError] = useState(null)
   const [cart, dispatch] = useReducer(cartReducer, null, () => new Map())
+  const [checkoutDraft, setCheckoutDraft] = useState(emptyCheckoutDraft)
+  const [preparedOrder, setPreparedOrder] = useState(null)
   const [hash, setHash] = useState(() => window.location.hash)
   const isCart = hash === '#/carrito'
+  const isCheckout = hash === '#/checkout'
+  const isMenu = !isCart && !isCheckout
   const isLoading = requestedOffset !== null
 
   useEffect(() => {
@@ -124,17 +140,45 @@ function App() {
     setRequestedOffset(offset)
   }
 
+  function updateCart(action) {
+    dispatch(action)
+    setPreparedOrder(null)
+  }
+
+  function updateCheckoutDraft(name, value) {
+    setCheckoutDraft((draft) => ({ ...draft, [name]: value }))
+    setPreparedOrder(null)
+  }
+
+  let checkoutScreen
+  if (isCheckout) {
+    checkoutScreen = cart.size === 0 ? (
+      <>
+        <h1>Datos de entrega</h1>
+        <EmptyCart />
+      </>
+    ) : (
+      <Checkout
+        cart={cart}
+        draft={checkoutDraft}
+        onDraftChange={updateCheckoutDraft}
+        preparedOrder={preparedOrder}
+        onValidated={setPreparedOrder}
+      />
+    )
+  }
+
   return (
     <div className="catalog">
       <nav className="catalog-nav" aria-label="Menú y carrito">
-        <a href="#/" aria-current={isCart ? undefined : 'page'}>Menú</a>
+        <a href="#/" aria-current={isMenu ? 'page' : undefined}>Menú</a>
         <a href="#/carrito" aria-current={isCart ? 'page' : undefined}>Carrito</a>
       </nav>
 
       <main>
-        {isCart ? (
-          <Cart products={products} cart={cart} dispatch={dispatch} />
-        ) : (
+        {checkoutScreen}
+        {isCart && <Cart products={products} cart={cart} dispatch={updateCart} />}
+        {isMenu && (
           <>
             <h1>Menú Pachamole</h1>
 
@@ -165,7 +209,7 @@ function App() {
                         type="button"
                         aria-label={`Agregar ${product.name}`}
                         disabled={!product.available}
-                        onClick={() => dispatch({ type: 'add', product })}
+                        onClick={() => updateCart({ type: 'add', product })}
                       >
                         Agregar
                       </button>

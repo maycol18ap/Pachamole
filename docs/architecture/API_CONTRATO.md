@@ -1,6 +1,6 @@
 # Contrato API v1 — para revisión humana
 
-La versión identifica el documento. Las rutas conservan el prefijo `/api`. En la rama del PR #25, Express sirve `GET /api/health` y `GET /api/products` y aplica el manejo de errores de #17. Las demás rutas siguen previstas para las fases indicadas. Todos los importes con sufijo `Minor` se expresan como enteros en centavos de boliviano. [#18 / F1-05](https://github.com/maycol18ap/Pachamole/issues/18).
+La versión identifica el documento. Las rutas conservan el prefijo `/api`. Express sirve `GET /api/health`, `GET /api/products` y `GET /api/universities` y aplica el manejo de errores de #17. Todos los importes con sufijo `Minor` se expresan como enteros en centavos de boliviano. [#18 / F1-05](https://github.com/maycol18ap/Pachamole/issues/18).
 
 ## GET /api/products
 
@@ -79,7 +79,7 @@ curl -sS -i -H 'Content-Type: application/json' --data-binary '{"items":' \
 curl -sS -i http://localhost:3000/api/health
 ```
 
-Resultados esperados en orden. `200`, `404 NOT_FOUND`, `400 INVALID_JSON` y `200`. Para reproducir también `422`, el límite de cuerpo al byte y el `500` genérico, ejecuta `pnpm --dir backend exec node --test test/validation.test.js`. La suite monta `POST /api/test/orders` y `GET /api/test/failure` en una instancia de prueba. El arranque normal devuelve `404` JSON para las rutas de negocio previstas.
+Resultados esperados en orden. `200`, `404 NOT_FOUND`, `400 INVALID_JSON` y `200`. Para reproducir también `422`, el límite de cuerpo al byte y el `500` genérico, ejecuta `pnpm --dir backend exec node --test test/validation.test.js`. La suite monta `POST /api/test/orders` y `GET /api/test/failure` en una instancia de prueba. El arranque normal devuelve `404` JSON para las rutas aún sin implementar.
 
 ## Errores JSON comunes
 
@@ -111,11 +111,13 @@ Resultados esperados en orden. `200`, `404 NOT_FOUND`, `400 INVALID_JSON` y `200
 
 ## GET /api/universities
 
-**Previsto en F3-02 para el checkout.** Acceso público. Entrada sin parámetros ni cuerpo. Respuesta `200 OK` con los tres destinos admitidos. El `universityId` público es el slug que se envía al registrar el pedido. Express resuelve el UUID interno.
+**Implementado en F3-02 para el checkout.** Acceso público. Entrada sin parámetros ni cuerpo. Express lee PostgreSQL y responde `200 OK` con los destinos cargados, en el orden UDI, Univalle y UCEBOL. Si faltan filas, la lista solo incluye las disponibles y puede estar vacía. El `universityId` público es el slug que Express usará para resolver el UUID interno al registrar el pedido. Un fallo de lectura devuelve `500 INTERNAL_ERROR` con el formato común.
 
 ```json
 {"universities":[{"universityId":"udi","name":"UDI"},{"universityId":"univalle","name":"Univalle"},{"universityId":"ucebol","name":"UCEBOL"}]}
 ```
+
+En `#/checkout`, React limita la selección a los destinos recibidos. La fecha y hora se interpretan en `America/La_Paz`. Deben ser futuras, desde las 11:00 inclusive hasta las 22:00 exclusive. React prepara `requestedFor` con segundos y desfase explícito, junto con los datos de contacto y los ítems del carrito, para la revisión del #30.
 
 ## POST /api/orders
 
