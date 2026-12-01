@@ -57,6 +57,41 @@ DIRECT_URL='postgresql://pachamole_local:clave_ficticia@127.0.0.1:5432/pachamole
 pnpm --dir backend exec prisma migrate reset
 ```
 
+## Sincronizar el catálogo oficial en PostgreSQL local
+
+Con el cliente Prisma generado y la migración aplicada, ejecuta el comando desde la raíz. Se aplican las mismas restricciones de destino y `NODE_ENV` que para el seed. Ambos comandos usan `DATABASE_URL` del entorno o de `backend/.env`.
+
+```bash
+pnpm --dir backend db:catalog:sync
+```
+
+La fuente es [catalogo-propuesto.json](../../design-source/catalogo/catalogo-propuesto.json). Cada producto requiere una categoría conocida, un UUID asignado y un precio confirmado en bolivianos con hasta dos decimales. Se guarda el precio en centavos enteros, `enMenuInicial` como `active` y `disponible` como `available`. La carga crea la categoría `extras` y asigna UUID fijos a Guacamole, Crema Agria y Ají Pacha. `Burrito al paso` conserva el UUID de `Nachos Pacha (Combo)` del demo y sale disponible en el catálogo oficial.
+
+La sincronización gestiona productos por UUID y categorías por slug. En una transacción inserta los faltantes, actualiza los productos que coinciden con el demo y deja intactos los que ya coinciden con el oficial. Si un producto gestionado difiere de ambas versiones o una categoría gestionada tiene un nombre distinto, el comando identifica el conflicto, devuelve código `1` y revierte toda la carga. Revisa el registro indicado antes de volver a ejecutar. Las filas ajenas al catálogo, las universidades y el historial de pedidos se conservan. Para cargar universidades en una base nueva, usa `db:seed`.
+
+En una base vacía, la carga oficial deja 12 productos y 4 categorías. La segunda ejecución informa cero creaciones y cero actualizaciones. Con Express apuntando a la misma base, consulta el catálogo en otra terminal.
+
+```bash
+pnpm --dir backend start
+```
+
+```bash
+curl -fsS http://localhost:3000/api/products
+```
+
+La respuesta debe incluir El Originario con `priceMinor: 1500` y Burrito al paso con `available: true`, además de los tres productos en `extras`.
+
+Para ejecutar las pruebas de integración, crea dos bases descartables, vacías y migradas. La prueba prepara el demo en la segunda y deja datos de prueba en ambas. Usa bases vacías distintas cuando quieras repetir la suite.
+
+```bash
+export PACHAMOLE_CATALOG_EMPTY_TEST_DATABASE_URL='postgresql://pachamole_local:clave_ficticia@127.0.0.1:5432/pachamole_test_catalog_empty?schema=pachamole'
+export PACHAMOLE_CATALOG_DEMO_TEST_DATABASE_URL='postgresql://pachamole_local:clave_ficticia@127.0.0.1:5432/pachamole_test_catalog_demo?schema=pachamole'
+for test_url in "$PACHAMOLE_CATALOG_EMPTY_TEST_DATABASE_URL" "$PACHAMOLE_CATALOG_DEMO_TEST_DATABASE_URL"; do
+  DATABASE_URL="$test_url" DIRECT_URL="$test_url" pnpm --dir backend exec prisma migrate deploy
+done
+pnpm --dir backend exec node --test test/catalog-sync.test.js
+```
+
 ## Express en Vercel y PostgreSQL en Supabase
 
 ### Aplicación (`DATABASE_URL`)
