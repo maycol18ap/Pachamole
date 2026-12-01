@@ -1,6 +1,6 @@
 # Contrato API v1 — para revisión humana
 
-La versión identifica el documento. Las rutas conservan el prefijo `/api`. Express sirve `GET /api/health`, `GET /api/products` y `POST /api/orders`, con el manejo de errores de #17. Cada sección indica el estado de su ruta. Todos los importes con sufijo `Minor` se expresan como enteros en centavos de boliviano. [#18 / F1-05](https://github.com/maycol18ap/Pachamole/issues/18).
+La versión identifica el documento. Las rutas conservan el prefijo `/api`. Express sirve `GET /api/health`, `GET /api/products`, `POST /api/orders` y `GET /api/orders/track/:token`, con el manejo de errores de #17. Cada sección indica el estado de su ruta. Todos los importes con sufijo `Minor` se expresan como enteros en centavos de boliviano. [#18 / F1-05](https://github.com/maycol18ap/Pachamole/issues/18).
 
 ## GET /api/products
 
@@ -164,7 +164,9 @@ El token mostrado es ficticio. La operación guarda pedido, ítems, pago inicial
 
 ## GET /api/orders/track/:token
 
-**Previsto en F3-05.** Acceso mediante token opaco privado, con límite de frecuencia. Entrada solo en el path, con 32 bytes generados por azar criptográfico y codificados en base64url sin relleno. Express busca por el hash SHA-256 del token. El ID público sirve para coordinación. El token se excluye de registros, trazas y texto de WhatsApp. El seguimiento y la subida responden con `Cache-Control: no-store`.
+**Implementado en F3-05 (#31).** Acceso mediante token opaco privado. Entrada solo en el path, con 32 bytes generados por azar criptográfico y codificados en base64url sin relleno. Express busca por el hash SHA-256 del token. El ID público sirve para coordinación. El token se excluye de registros, trazas y texto de WhatsApp. Las respuestas de seguimiento llevan `Cache-Control: no-store`. La subida de comprobante sigue prevista en F4-02.
+
+El seguimiento admite 120 consultas por minuto por IP en cada proceso. Al superar el límite devuelve `429 RATE_LIMITED` y `Retry-After`. Al desplegar, configura los registros del proxy para omitir o redactar el token de la ruta.
 
 **Respuesta.** `200 OK` con los campos mínimos de la consulta actual. Tanto un token inválido o desconocido como usar el ID público en su lugar devuelven `404 NOT_FOUND` con el mismo mensaje genérico («Pedido no encontrado.»). La respuesta de éxito excluye contacto, referencia de entrega, comprobantes y datos bancarios.
 
