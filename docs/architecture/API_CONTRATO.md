@@ -1,6 +1,6 @@
 # Contrato API v1 — para revisión humana
 
-La versión identifica el documento. Las rutas conservan el prefijo `/api`. Express sirve `GET /api/health`, `GET /api/products` y `GET /api/universities` y aplica el manejo de errores de #17. Todos los importes con sufijo `Minor` se expresan como enteros en centavos de boliviano. [#18 / F1-05](https://github.com/maycol18ap/Pachamole/issues/18).
+La versión identifica el documento. Las rutas conservan el prefijo `/api`. Express sirve `GET /api/health`, `GET /api/products`, `GET /api/universities` y `POST /api/orders`, con el manejo de errores de #17. Cada sección indica el estado de su ruta. Todos los importes con sufijo `Minor` se expresan como enteros en centavos de boliviano. [#18 / F1-05](https://github.com/maycol18ap/Pachamole/issues/18).
 
 ## GET /api/products
 
@@ -107,7 +107,7 @@ Resultados esperados en orden. `200`, `404 NOT_FOUND`, `400 INVALID_JSON` y `200
 }
 ```
 
-**Previstos.** Las rutas de negocio usarán el mismo formato para `401 UNAUTHORIZED` (sesión ausente o credenciales inválidas), `403 FORBIDDEN` (permiso insuficiente o protección CSRF), `404 NOT_FOUND` (recurso inexistente o token inválido), `409 CONFLICT` (estado, disponibilidad o clave en conflicto) y `429 RATE_LIMITED` (límite de frecuencia). Los adjuntos tienen su propio límite y usarán `413 PAYLOAD_TOO_LARGE` al excederlo y `415 UNSUPPORTED_MEDIA_TYPE` para tipos inadmisibles.
+El registro de pedidos usa el mismo formato para `409 CONFLICT` y `429 RATE_LIMITED`. Las rutas previstas usarán también `401 UNAUTHORIZED` (sesión ausente o credenciales inválidas), `403 FORBIDDEN` (permiso insuficiente o protección CSRF) y `404 NOT_FOUND` (recurso inexistente o token inválido). Los adjuntos tienen su propio límite y usarán `413 PAYLOAD_TOO_LARGE` al excederlo y `415 UNSUPPORTED_MEDIA_TYPE` para tipos inadmisibles.
 
 ## GET /api/universities
 
@@ -121,7 +121,9 @@ En `#/checkout`, React limita la selección a los destinos recibidos. La fecha y
 
 ## POST /api/orders
 
-**Previsto en F3-03.** Acceso público sin cuenta, con límite de frecuencia. Entrada `application/json` y cabecera obligatoria `Idempotency-Key` aleatoria de alta entropía por intento. React puede generarla con `crypto.randomUUID()` y reutilizarla al reenviar el mismo intento. Express detecta los reintentos antes de volver a comprobar precios, disponibilidad u horario.
+**Implementado en F3-03 (#29).** Acceso público sin cuenta. Entrada `application/json` y cabecera obligatoria `Idempotency-Key` con un UUID v4 aleatorio por intento. React puede generarla con `crypto.randomUUID()` y reutilizarla al reenviar el mismo intento. Express detecta los reintentos antes de volver a comprobar precios, disponibilidad u horario.
+
+El registro admite hasta 30 solicitudes por minuto por IP en cada proceso. Al superar el límite devuelve `429 RATE_LIMITED` y `Retry-After`. En un despliegue con proxy o varias instancias, el límite requiere configuración de IP de confianza y coordinación en la capa de entrada.
 
 ```http
 POST /api/orders
@@ -141,18 +143,18 @@ Idempotency-Key: d5f776a8-d3d6-4ca2-8904-372ea49083cf
 | Campo | Reglas de entrada |
 | --- | --- |
 | `customer` | Objeto requerido. `name` es texto no vacío de hasta 100 caracteres. `phone` es una cadena de ocho dígitos. |
-| `universityId` | Uno de `udi`, `univalle`, `ucebol`. |
+| `universityId` | Uno de `udi`, `univalle`, `ucebol`. El destino debe estar cargado en PostgreSQL. |
 | `deliveryReference`, `notes` | Referencia no vacía de hasta 200 caracteres. Observaciones opcionales de hasta 500 caracteres. |
-| `requestedFor` | Fecha válida con hora, segundos y `Z` o desfase explícito. Para probar el flujo futuro, elige una fecha futura disponible. Express valida horario, preparación y capacidad en `America/La_Paz`. F5-02 completa las franjas configurables. |
+| `requestedFor` | Fecha futura válida con hora, segundos y `Z` o desfase explícito, entre las 11:00 inclusive y las 22:00 exclusive en `America/La_Paz`. F5-02 añadirá franjas, tiempos de preparación y capacidad configurables. |
 | `items` | Lista no vacía. Cada `productId` es el UUID devuelto por el catálogo y cada `quantity` es un entero seguro mayor que cero. Express consolida UUID repetidos y valida los límites de cantidades e importes antes de persistir. |
 
-**Brecha con #17.** El validador reutilizable comprueba los campos comunes, pero por ahora acepta `items[].productId` como texto no vacío de hasta 100 caracteres (incluido `producto_1`). F3-03 debe exigir UUID en la ruta real. El validador actual solo comprueba la forma y validez de la fecha. La cabecera idempotente, la fecha futura y su disponibilidad, la existencia del producto y el stock requieren comprobaciones del flujo de pedidos.
+La ruta exige UUID en los ítems, verifica la fecha y el horario base y consulta que el producto esté activo y disponible. El catálogo registra disponibilidad como un booleano. La cantidad restante en inventario y la capacidad por franja requieren sus propios modelos.
 
-**Respuesta.** `201 Created` y `Cache-Control: no-store` al registrar el pedido. El ejemplo usa el UUID de El Originario del catálogo y dos unidades a 1400 centavos. Express toma precio y disponibilidad de la BD, ignora importes y estados enviados por el cliente y guarda el precio por ítem. El QR cubre solo `foodTotalMinor`. El envío se coordina y paga aparte (aprox. Bs 5–10). El registro se completa aunque el cliente nunca abra WhatsApp.
+**Respuesta.** `201 Created` y `Cache-Control: no-store` al registrar el pedido. El ejemplo usa dos unidades de El Originario a 1400 centavos según el catálogo de prueba. Express toma precio y disponibilidad de la BD, ignora importes y estados enviados por el cliente y guarda el precio por ítem. El QR cubre solo `foodTotalMinor`. El envío se coordina y paga aparte (aprox. Bs 5–10). El registro se completa aunque el cliente nunca abra WhatsApp.
 
 ```json
 {
-  "publicId": "PM-DEMO-001",
+  "publicId": "PM-0A1B2C3D4E5F678901",
   "trackingToken": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
   "orderStatus": "pending",
   "paymentStatus": "pending",
@@ -160,7 +162,7 @@ Idempotency-Key: d5f776a8-d3d6-4ca2-8904-372ea49083cf
 }
 ```
 
-El token mostrado es ficticio. La operación guarda pedido, ítems, pago inicial, auditoría e idempotencia en una transacción. El hash de la clave es único. La clave y la huella del cuerpo normalizado permiten repetir el `201` y el cuerpo originales aunque cambien precio o estados. La misma clave con una huella distinta devuelve `409 CONFLICT`. Los reintentos concurrentes confirman un solo pedido. La respuesta original que conserva el token queda en un registro privado. Campos inválidos, clave ausente o fecha pasada devuelven `422`. Una franja que ya perdió capacidad o un producto que se agotó devuelven `409`. [Modelo de datos e idempotencia](MODELO_DATOS_ESTADOS.md#compatibilidad-con-idempotencia).
+El token mostrado es ficticio. La operación guarda pedido, ítems, pago inicial, auditoría e idempotencia en una transacción. El hash de la clave es único. La clave y la huella del cuerpo normalizado permiten repetir el `201` y el cuerpo originales aunque cambien precio o estados. La misma clave con una huella distinta devuelve `409 CONFLICT`. Los reintentos concurrentes confirman un solo pedido. La respuesta original que conserva el token queda en un registro privado. Campos inválidos, clave ausente o fecha fuera del horario devuelven `422`. Un producto inexistente, inactivo o agotado devuelve `409`. [Modelo de datos e idempotencia](MODELO_DATOS_ESTADOS.md#compatibilidad-con-idempotencia).
 
 ## GET /api/orders/track/:token
 
