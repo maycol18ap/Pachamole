@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { createHash, randomUUID } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { once } from "node:events";
 import test from "node:test";
 import { PrismaClient } from "@prisma/client";
@@ -15,7 +15,7 @@ async function withOrders(application, check) {
       headers: { "Content-Type": "application/json", ...(key ? { "Idempotency-Key": key } : {}) },
       body: JSON.stringify(body),
       signal: AbortSignal.timeout(5000),
-    }));
+    }), (token) => fetch(`${url}/track/${token}`, { signal: AbortSignal.timeout(5000) }));
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }
@@ -60,6 +60,43 @@ test("el registro limita solicitudes por IP antes de entrar a la transacción", 
   });
 });
 
+test("el seguimiento responde igual al ID público, al token inválido y al desconocido", async () => {
+  const lookups = [];
+  const db = { order: { findUnique: async ({ where }) => {
+    lookups.push(where);
+    return null;
+  } } };
+  const missing = randomBytes(32).toString("base64url");
+  await withOrders(createApp(undefined, db), async (_post, track) => {
+    for (const invalid of ["PM-DEMO-001", "token-corto", "%E0%A4%A", missing]) {
+      const response = await track(invalid);
+      assert.equal(response.status, 404);
+      assert.equal(response.headers.get("Cache-Control"), "no-store");
+      assert.deepEqual(await response.json(), {
+        error: { code: "NOT_FOUND", message: "Pedido no encontrado." },
+      });
+    }
+  });
+  assert.deepEqual(lookups, [{
+    trackingTokenHash: createHash("sha256").update(missing).digest("hex"),
+  }]);
+});
+
+test("el seguimiento limita consultas por IP y evita guardar el resultado en caché", async () => {
+  await withOrders(createApp(undefined, {}), async (_post, track) => {
+    for (let i = 0; i < 120; i++) {
+      const response = await track("token-corto");
+      assert.equal(response.status, 404);
+      await response.json();
+    }
+    const limited = await track("token-corto");
+    assert.equal(limited.status, 429);
+    assert.equal(limited.headers.get("Cache-Control"), "no-store");
+    assert.ok(Number(limited.headers.get("Retry-After")) > 0);
+    assert.equal((await limited.json()).error.code, "RATE_LIMITED");
+  });
+});
+
 const databaseUrl = process.env.PACHAMOLE_ORDERS_TEST_DATABASE_URL;
 test("el registro guarda el precio real y un solo pedido ante reintentos concurrentes", {
   skip: !databaseUrl && "Define PACHAMOLE_ORDERS_TEST_DATABASE_URL con una base local descartable y migrada",
@@ -86,7 +123,7 @@ test("el registro guarda el precio real y un solo pedido ante reintentos concurr
     items: [{ productId: product.id, quantity: 1, unitPriceMinor: 1 }, { productId: product.id, quantity: 1 }],
   };
 
-  await withOrders(createApp(undefined, db), async (post) => {
+  await withOrders(createApp(undefined, db), async (post, track) => {
     const first = await Promise.all([post(body, key), post(body, key)]);
     for (const response of first) {
       assert.equal(response.status, 201);
@@ -114,6 +151,15 @@ test("el registro guarda el precio real y un solo pedido ante reintentos concurr
     const hash = (value) => createHash("sha256").update(value).digest("hex");
     assert.equal(saved.idempotency.keyHash, hash(key));
     assert.equal(saved.trackingTokenHash, hash(created.trackingToken));
+
+    // El seguimiento lee los estados vigentes y excluye los datos privados del pedido.
+    await db.payment.update({ where: { orderId: saved.id }, data: { paymentStatus: "under_review" } });
+    const tracked = await track(created.trackingToken);
+    assert.equal(tracked.status, 200);
+    assert.equal(tracked.headers.get("Cache-Control"), "no-store");
+    assert.deepEqual(await tracked.json(), {
+      publicId: created.publicId, orderStatus: "pending", paymentStatus: "under_review", foodTotalMinor: 2800,
+    });
 
     const overflow = await post({ ...body, items: [{ productId: product.id, quantity: 2_147_483_647 }] }, randomUUID());
     assert.equal(overflow.status, 422);
