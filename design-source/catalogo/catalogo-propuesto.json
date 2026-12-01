@@ -1,0 +1,124 @@
+{
+  "productos": [
+    {
+      "categoria": "snacks",
+      "nombre": "El Originario",
+      "descripcion": "Tortilla de maíz con charque desmenuzado, huevo frito, queso chaqueño y llajua picante.",
+      "precioBs": 15,
+      "precioConfirmado": true,
+      "enMenuInicial": true,
+      "disponible": true,
+      "foto": "el_originario.webp"
+    },
+    {
+      "categoria": "snacks",
+      "nombre": "Quesadillas",
+      "descripcion": "Tortilla de maíz con pollo, queso derretido, y jalapeños, acompañados de cuatro salsas.",
+      "precioBs": 13,
+      "precioConfirmado": true,
+      "enMenuInicial": true,
+      "disponible": true,
+      "foto": "quesadillas.webp"
+    },
+    {
+      "categoria": "snacks",
+      "nombre": "Nachos Pacha",
+      "descripcion": "Totopos de maíz con queso, frejol, pico de gallo y salsa de la casa.",
+      "precioBs": 30,
+      "precioConfirmado": true,
+      "enMenuInicial": true,
+      "disponible": true,
+      "foto": "nachos_pachas.webp"
+    },
+    {
+      "categoria": "snacks",
+      "nombre": "Burrito Loco",
+      "descripcion": "Tortilla de harina con arroz, charque, frejol, plátano frito, queso y llajua.",
+      "precioBs": 13,
+      "precioConfirmado": true,
+      "enMenuInicial": true,
+      "disponible": true,
+      "foto": "burrito_loco.webp"
+    },
+    {
+      "categoria": "combos",
+      "nombre": "Pacha al Paso",
+      "descripcion": "Tacos mas refresco",
+      "precioBs": 40,
+      "precioConfirmado": true,
+      "enMenuInicial": true,
+      "disponible": true,
+      "foto": "combo_pacha_al_paso.webp"
+    },
+    {
+      "categoria": "combos",
+      "nombre": "Nachos Pacha (Combo)",
+      "descripcion": "Totopos de maíz con queso, frejol, pico de gallo y salsa de la casa.",
+      "precioBs": 35,
+      "precioConfirmado": true,
+      "enMenuInicial": true,
+      "disponible": false,
+      "foto":"combo_burrito_al_paso.webp" 
+    },
+    {
+      "categoria": "refrescos",
+      "nombre": "Limonada",
+      "descripcion": "Limonada tradicional.",
+      "precioBs": 7,
+      "precioConfirmado": true,
+      "enMenuInicial": true,
+      "disponible": true,
+      "foto": "limonada.webp"
+    },
+    {
+      "categoria": "refrescos",
+      "nombre": "Mocochinchi",
+      "descripcion": "Bebida tradicional boliviana a base de durazno deshidratado.",
+      "precioBs": 7,
+      "precioConfirmado": true,
+      "enMenuInicial": true,
+      "disponible": true,
+      "foto": "mocochinchi.webp"
+    },
+    {
+      "categoria": "refrescos",
+      "nombre": "Horchata",
+      "descripcion": "Bebida mexicana de arroz, leche y canela.",
+      "precioBs": 7,
+      "precioConfirmado": true,
+      "enMenuInicial": true,
+      "disponible": true,
+      "foto": "horchata.webp"
+    },
+    {
+      "categoria": "extras",
+      "nombre": "Guacamole",
+      "descripcion": "Palta con limón, sal y cilantro.",
+      "precioBs": 6,
+      "precioConfirmado": true,
+      "enMenuInicial": true,
+      "disponible": true,
+      "foto": "salsa_guacamole.webp"
+    },
+    {
+      "categoria": "extras",
+      "nombre": "Crema Agria",
+      "descripcion": "Crema de leche con limón.",
+      "precioBs": 7,
+      "precioConfirmado": true,
+      "enMenuInicial": true,
+      "disponible": true,
+      "foto": "salsa_crema_agria.webp"
+    },
+    {
+      "categoria": "extras",
+      "nombre": "Ají Pacha",
+      "descripcion": "Tomate, cebolla y locoto.",
+      "precioBs": 5,
+      "precioConfirmado": true,
+      "enMenuInicial": true,
+      "disponible": true,
+      "foto": "salsa_de_aji.webp"
+    }
+  ]
+}
