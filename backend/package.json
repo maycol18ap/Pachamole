@@ -7,6 +7,7 @@
     "db:generate": "prisma generate",
     "db:check": "node prisma/check-connection.js",
     "db:seed": "node prisma/seed.js",
+    "db:catalog:sync": "node prisma/sync-catalog.js",
     "test": "node --test",
     "dev": "node --watch src/index.js",
   "start": "node src/index.js"
