@@ -6,15 +6,20 @@ import { PrismaClient } from "@prisma/client";
 import source from "../../design-source/catalogo/catalogo-propuesto.json" with { type: "json" };
 import { demoProducts, validateOfficialCatalog } from "../prisma/catalog-data.js";
 import { assertLocalDatabase, getLocalDatabaseName } from "../prisma/local-database.js";
+import { assertSupabaseCatalogSession, getSupabaseCatalogTarget } from "../prisma/supabase-catalog-target.js";
 import { createApp } from "../src/app.js";
 
 const backend = new URL("../", import.meta.url);
 const localUrl = "postgresql://usuario_ficticio:clave_ficticia@127.0.0.1/pachamole_test?schema=pachamole";
+const projectRef = "pachamoledevficticio";
+const supabaseScript = "db:catalog:sync:supabase-dev";
+const directUrl = `postgresql://rol_app:clave_ficticia@db.${projectRef}.supabase.co:5432/postgres?schema=pachamole&sslmode=require`;
+const poolerUrl = `postgresql://rol_app.${projectRef}:clave_ficticia@aws-0-region-ficticia.pooler.supabase.com:5432/postgres?schema=pachamole&sslmode=require`;
 const originarioId = "8507c03c-a41e-4451-b32a-21821d56b728";
 const comboId = "dd69a7ac-1fe0-4ae6-882b-19c0028c2272";
 
-function runCommand(databaseUrl, script = "db:catalog:sync", nodeEnv = "test") {
-  const result = spawnSync("pnpm", ["--silent", "run", script], {
+function runCommand(databaseUrl, script = "db:catalog:sync", nodeEnv = "test", args = []) {
+  const result = spawnSync("pnpm", ["--silent", "run", script, ...args], {
     cwd: backend,
     env: { ...process.env, DATABASE_URL: databaseUrl, NODE_ENV: nodeEnv },
     encoding: "utf8",
@@ -42,6 +47,83 @@ test("la carga oficial rechaza destinos no locales y NODE_ENV de producción sin
     assert.equal(result.status, 1);
     assert.equal(result.stdout, "");
     assert.equal(result.stderr.trim(), "La carga oficial requiere una base PostgreSQL local de desarrollo o pruebas.");
+  }
+});
+
+test("la carga local sigue rechazando Supabase aunque se indique la referencia", () => {
+  const result = runCommand(directUrl, "db:catalog:sync", "development", ["--project-ref", projectRef]);
+  assert.equal(result.status, 1);
+  assert.equal(result.stdout, "");
+  assert.equal(result.stderr.trim(), "La carga oficial requiere una base PostgreSQL local de desarrollo o pruebas.");
+});
+
+test("la configuración Supabase vincula la referencia y verifica TLS en la URL usada por Prisma", () => {
+  for (const [url, expectedPgbouncer] of [
+    [directUrl, null],
+    [poolerUrl, null],
+    [directUrl.replace(":5432", ":6543"), "true"],
+    [poolerUrl.replace(":5432", ":6543") + "&pgbouncer=true&connection_limit=1", "true"],
+  ]) {
+    const target = getSupabaseCatalogTarget(url, projectRef, "development");
+    assert.equal(target?.role, "rol_app");
+    const sourceUrl = new URL(url);
+    const prismaUrl = new URL(target.datasourceUrl);
+    assert.equal(prismaUrl.host, sourceUrl.host);
+    assert.equal(prismaUrl.username, sourceUrl.username);
+    assert.equal(prismaUrl.password, sourceUrl.password);
+    assert.equal(prismaUrl.searchParams.get("schema"), "pachamole");
+    assert.equal(prismaUrl.searchParams.get("sslmode"), "require");
+    assert.equal(prismaUrl.searchParams.get("sslaccept"), "strict");
+    assert.equal(prismaUrl.searchParams.get("pgbouncer"), expectedPgbouncer);
+  }
+});
+
+test("la configuración Supabase rechaza cambios de destino y parámetros ambiguos", () => {
+  const otherRef = "otroficticioproyecto";
+  for (const url of [
+    localUrl,
+    directUrl.replace(projectRef, otherRef),
+    poolerUrl.replace(projectRef, otherRef),
+    poolerUrl.replace(`.${projectRef}:`, ":"),
+    poolerUrl.replace(`.${projectRef}:`, `.${otherRef}.${projectRef}:`),
+    directUrl.replace("supabase.co:", "supabase.co.example.invalid:"),
+    directUrl.replace(":5432", ":5433"),
+    directUrl.replace("/postgres?", "/otra_base?"),
+    directUrl.replace("schema=pachamole", "schema=public"),
+    directUrl.replace("sslmode=require", "sslmode=prefer"),
+    directUrl + "&sslaccept=accept_invalid_certs",
+    directUrl + "&%68ost=db.example.invalid",
+    directUrl + "&%73chema=public",
+    directUrl + "&sslmode=disable",
+  ]) {
+    assert.equal(getSupabaseCatalogTarget(url, projectRef), null, url);
+  }
+  assert.equal(getSupabaseCatalogTarget(directUrl, undefined), null);
+  assert.equal(getSupabaseCatalogTarget(directUrl, projectRef, "production"), null);
+});
+
+test("el comando Supabase rechaza referencias ausentes, destinos distintos y producción sin imprimir credenciales", () => {
+  for (const [url, args, nodeEnv, message] of [
+    [directUrl, [], "development", /Indica el proyecto/],
+    [directUrl, ["--project-ref", "otro"], "development", /DATABASE_URL válida/],
+    [directUrl, ["--project-ref", "otroficticioproyecto"], "development", /DATABASE_URL válida/],
+    [directUrl, ["--project-ref", projectRef], "production", /DATABASE_URL válida/],
+    [localUrl, ["--project-ref", projectRef], "development", /DATABASE_URL válida/],
+  ]) {
+    const result = runCommand(url, supabaseScript, nodeEnv, args);
+    assert.equal(result.status, 1);
+    assert.equal(result.stdout, "");
+    assert.match(result.stderr, message);
+    assert.doesNotMatch(result.stderr, /clave_ficticia/);
+  }
+});
+
+test("la transacción Supabase exige que la sesión corresponda a la base y al rol esperados", async () => {
+  const expected = { name: "postgres", role: "rol_app" };
+  const db = (session) => ({ $queryRaw: async () => [session] });
+  await assertSupabaseCatalogSession(db(expected), expected.role);
+  for (const session of [{ ...expected, name: "otra_base" }, { ...expected, role: "otro_rol" }, undefined]) {
+    await assert.rejects(assertSupabaseCatalogSession(db(session), expected.role), /La sesión de PostgreSQL no coincide/);
   }
 });
 
@@ -134,6 +216,9 @@ async function assertPublicCatalog(db) {
     const { products, nextOffset } = await response.json();
     assert.equal(nextOffset, null);
     assert.equal(products.length, 12);
+    assert.deepEqual([...new Set(products.map(({ category }) => category.slug))].sort(), [
+      "combos", "extras", "refrescos", "snacks",
+    ]);
     assert.deepEqual(products.find(({ productId }) => productId === originarioId), {
       productId: originarioId,
       name: "El Originario",

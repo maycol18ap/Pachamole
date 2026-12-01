@@ -92,6 +92,55 @@ done
 pnpm --dir backend exec node --test test/catalog-sync.test.js
 ```
 
+## Sincronizar el catálogo oficial en Supabase de desarrollo
+
+En **Connect** del proyecto de desarrollo, identifica su referencia y copia una URL PostgreSQL. Se admite la conexión directa y los poolers oficiales de sesión o de transacción. La referencia debe coincidir con el host `db.<referencia>.supabase.co` o con el sufijo `.<referencia>` del usuario en el pooler compartido. Selecciona el proyecto de desarrollo en el panel antes de copiar la referencia.
+
+El comando usa `DATABASE_URL` del entorno o de `backend/.env`, como Express. Requiere la base `postgres`, el esquema `pachamole`, `sslmode=require`, el cliente Prisma generado y la migración inicial aplicada. El rol necesita acceso al esquema, lectura e inserción en categorías y lectura, inserción y actualización en productos. Para la carga, el comando activa la verificación del certificado del servidor y configura `pgbouncer=true` en el puerto `6543`. Si la CA del servidor requiere configuración adicional, usa `sslcert` con la ruta al certificado CA de Supabase en formato PEM. [Conexiones de Supabase](https://supabase.com/docs/guides/database/connecting-to-postgres) y [conector PostgreSQL de Prisma 6](https://docs.prisma.io/docs/orm/v6/overview/databases/postgresql).
+
+Ejemplo ficticio de `DATABASE_URL` con el pooler de sesión para un equipo con IPv4.
+
+```dotenv
+DATABASE_URL="postgresql://rol_catalogo.pachamoledevficticio:clave_ficticia@aws-0-region-ficticia.pooler.supabase.com:5432/postgres?schema=pachamole&sslmode=require"
+```
+
+Tras revisar y autorizar la escritura, ejecuta desde la raíz con la referencia de tu proyecto en lugar de la ficticia. `NODE_ENV` admite `development` o quedar sin definir.
+
+```bash
+NODE_ENV=development pnpm --dir backend db:catalog:sync:supabase-dev --project-ref pachamoledevficticio
+```
+
+La carga compara la referencia con la URL antes de conectar y comprueba la base y el rol de la sesión dentro de la transacción. Comparte con el comando local la validación del JSON, los UUID y el tratamiento de conflictos. El resumen informa cuántos productos creó y actualizó. Espera 12 creaciones y 0 actualizaciones en una base vacía, y 0 y 0 al repetir la carga. Una edición manual en conflicto se conserva y revierte toda la ejecución con código `1`.
+
+### Verificar el catálogo desde Express en Fedora
+
+Usa el Express que consulta el mismo proyecto y esquema. Si hace falta iniciarlo, ejecuta `pnpm --dir backend start`. Desde la raíz, la siguiente comprobación recorre `GET /api/products` y cuenta los productos oficiales por UUID para que las filas ajenas al catálogo no alteren la verificación. Ajusta el puerto de ejemplo si corresponde.
+
+```bash
+node --input-type=module <<'NODE'
+import assert from "node:assert/strict";
+import source from "./design-source/catalogo/catalogo-propuesto.json" with { type: "json" };
+import { validateOfficialCatalog } from "./backend/prisma/catalog-data.js";
+
+const officialIds = new Set(validateOfficialCatalog(source).map(({ id }) => id));
+const products = [];
+let offset = 0;
+do {
+  const response = await fetch(`http://localhost:3000/api/products?limit=100&offset=${offset}`);
+  assert.equal(response.status, 200);
+  const page = await response.json();
+  products.push(...page.products.filter(({ productId }) => officialIds.has(productId)));
+  offset = page.nextOffset;
+} while (offset !== null);
+
+assert.equal(new Set(products.map(({ productId }) => productId)).size, 12);
+const categorySlugs = [...new Set(products.map(({ category }) => category.slug))].sort();
+assert.deepEqual(categorySlugs, ["combos", "extras", "refrescos", "snacks"]);
+assert.equal(products.find(({ name }) => name === "El Originario")?.priceMinor, 1500);
+console.log("12 productos oficiales, 4 categorías y El Originario a 1500 centavos.");
+NODE
+```
+
 ## Express en Vercel y PostgreSQL en Supabase
 
 ### Aplicación (`DATABASE_URL`)
