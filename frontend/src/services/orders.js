@@ -1,7 +1,29 @@
-import { apiBaseUrl, publicErrorMessage } from './api.js'
+import { apiBaseUrl, fetchApiJson, publicErrorMessage } from './api.js'
 
 const fallbackMessage = 'No pudimos confirmar el registro del pedido.'
 const rejectedStatuses = new Set([400, 409, 413, 415, 422])
+const trackingError = 'No pudimos consultar el pedido. Comprueba tu conexión e inténtalo de nuevo.'
+
+export async function fetchTrackedOrder(token, signal) {
+  if (typeof token !== 'string' || !/^[A-Za-z0-9_-]+$/.test(token)) return null
+
+  let body
+  try {
+    body = await fetchApiJson(`/api/orders/track/${token}`, signal, trackingError)
+  } catch (error) {
+    if (error.status === 404) return null
+    throw new Error(trackingError, { cause: error })
+  }
+
+  const { publicId, orderStatus, paymentStatus, foodTotalMinor } = body ?? {}
+  if (typeof publicId !== 'string' || !publicId.trim()
+    || typeof orderStatus !== 'string' || typeof paymentStatus !== 'string'
+    || !Number.isSafeInteger(foodTotalMinor) || foodTotalMinor < 0) {
+    throw new Error(trackingError)
+  }
+
+  return { publicId, orderStatus, paymentStatus, foodTotalMinor }
+}
 
 function isValidReceipt(body) {
   return typeof body?.publicId === 'string' && body.publicId.trim()

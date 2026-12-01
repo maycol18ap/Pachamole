@@ -20,7 +20,9 @@ export async function fetchApiJson(path, signal, fallbackMessage) {
   }
 
   if (!response.ok) {
-    throw new Error(publicErrorMessage(body, fallbackMessage))
+    const error = new Error(publicErrorMessage(body, fallbackMessage))
+    error.status = response.status
+    throw error
   }
 
   return body

@@ -176,6 +176,8 @@ El seguimiento admite 120 consultas por minuto por IP en cada proceso. Al supera
 {"publicId":"PM-DEMO-001","orderStatus":"pending","paymentStatus":"under_review","foodTotalMinor":2800}
 ```
 
+Desde F3-06 (#32), React abre `#/pedido/<token>` con el token del `201`. Al entrar o recargar consulta este GET y muestra el total de comida y los dos estados devueltos por Express. La pantalla permite copiar el enlace privado y muestra «QR de pago pendiente» durante esta fase.
+
 ## POST /api/orders/track/:token/receipt
 
 **Previsto en F4-02.** Acceso por el mismo token privado, con límite de frecuencia. Entrada `multipart/form-data` con un archivo en `receipt`. Se proponen JPG y PNG con un máximo de 5 MiB. Express verifica contenido real, tamaño y estado del pedido y guarda el archivo en privado con un nombre aleatorio. Devuelve `404` genérico por token inválido o desconocido, `409` si el estado impide adjuntar, `422` si falta el archivo, `415` por tipo inválido y `413` si supera el límite de adjuntos.

@@ -1,6 +1,7 @@
 import { useEffect, useReducer, useRef, useState } from 'react'
 import Checkout from './Checkout.jsx'
 import OrderReview from './OrderReview.jsx'
+import OrderTracking from './OrderTracking.jsx'
 import { cartReducer, formatPrice, summarizeCart } from './cart.js'
 import { emptyCheckoutDraft } from './checkout.js'
 import { createOrderAttempt } from './services/orders.js'
@@ -90,7 +91,9 @@ function App() {
   const isCart = hash === '#/carrito'
   const isCheckout = hash === '#/checkout'
   const isReview = hash === '#/revisar-pedido'
-  const isMenu = !isCart && !isCheckout && !isReview
+  const trackingPrefix = '#/pedido/'
+  const isTracking = hash === '#/pedido' || hash.startsWith(trackingPrefix)
+  const isMenu = !isCart && !isCheckout && !isReview && !isTracking
   const registrationLocked = registration?.pending || registration?.uncertain
   const isLoading = requestedOffset !== null
 
@@ -104,7 +107,7 @@ function App() {
   }, [])
 
   useEffect(() => {
-    if (requestedOffset === null) return
+    if (isTracking || requestedOffset === null) return
 
     const controller = new AbortController()
 
@@ -130,7 +133,7 @@ function App() {
 
     loadPage()
     return () => controller.abort()
-  }, [requestedOffset])
+  }, [isTracking, requestedOffset])
 
   function requestPage(offset) {
     setError(null)
@@ -160,7 +163,7 @@ function App() {
   }
 
   async function registerReviewedOrder() {
-    if (!review || registration?.receipt || cart.size === 0) return
+    if (!review || cart.size === 0) return
     if (!registrationLocked && Date.parse(review.order.requestedFor) <= Date.now()) {
       resetReview()
       return
@@ -176,16 +179,20 @@ function App() {
 
     setRegistration({ pending: true })
     const result = await request
-    setRegistration(result)
     if (result.receipt) {
       dispatch({ type: 'clear' })
       setCheckoutDraft(emptyCheckoutDraft)
-      setReview(null)
+      resetReview()
+      window.location.hash = trackingPrefix + result.receipt.trackingToken
+    } else {
+      setRegistration(result)
     }
   }
 
   let orderScreen
-  if (registrationLocked && !isReview) {
+  if (isTracking) {
+    orderScreen = <OrderTracking key={hash} token={hash.slice(trackingPrefix.length)} />
+  } else if (registrationLocked && !isReview) {
     orderScreen = (
       <div className="cart-summary">
         <h1>Registro pendiente de confirmación</h1>

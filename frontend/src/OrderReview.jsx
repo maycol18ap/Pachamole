@@ -14,7 +14,7 @@ function ShippingNotice() {
 
 function OrderReview({ products, cart, review, registration, onRegister }) {
   const [now, setNow] = useState(Date.now)
-  const { pending, uncertain, message, details, receipt } = registration ?? {}
+  const { pending, uncertain, message, details } = registration ?? {}
   const { lines, subtotalMinor } = summarizeCart(products, cart)
 
   useEffect(() => {
@@ -22,24 +22,6 @@ function OrderReview({ products, cart, review, registration, onRegister }) {
     const timer = setInterval(() => setNow(Date.now()), 30_000)
     return () => clearInterval(timer)
   }, [review, pending, uncertain])
-
-  if (receipt) {
-    return (
-      <div className="order-review">
-        <div role="status">
-          <h1>Pedido registrado</h1>
-          <dl>
-            <dt>ID del pedido</dt>
-            <dd>{receipt.publicId}</dd>
-            <dt>Total de comida</dt>
-            <dd className="product-price">{formatPrice(receipt.foodTotalMinor)}</dd>
-          </dl>
-          <p>Pago pendiente</p>
-        </div>
-        <ShippingNotice />
-      </div>
-    )
-  }
 
   if (cart.size === 0) {
     return (
