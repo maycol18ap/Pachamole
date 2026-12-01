@@ -184,12 +184,39 @@ model Delivery {
 }
 
 model Admin {
-  id          String       @id @default(uuid()) @db.Uuid
-  active      Boolean
-  auditEvents AuditEvent[]
-  payments    Payment[]
+  id           String         @id @default(uuid()) @db.Uuid
+  active       Boolean
+  username     String?        @unique @db.VarChar(64)
+  passwordHash String?        @map("password_hash")
+  auditEvents  AuditEvent[]
+  payments     Payment[]
+  sessions     AdminSession[]
 
   @@map("admins")
+  @@schema("pachamole")
+}
+
+model AdminSession {
+  tokenHash      String    @id @map("token_hash") @db.Char(64)
+  adminId        String    @map("admin_id") @db.Uuid
+  expiresAt      DateTime  @map("expires_at") @db.Timestamptz(3)
+  lastActivityAt DateTime  @map("last_activity_at") @db.Timestamptz(3)
+  revokedAt      DateTime? @map("revoked_at") @db.Timestamptz(3)
+  admin          Admin     @relation(fields: [adminId], references: [id], onDelete: Restrict)
+
+  @@index([adminId])
+  @@index([expiresAt])
+  @@map("admin_sessions")
+  @@schema("pachamole")
+}
+
+model AdminAuthRateLimit {
+  key       String   @id @db.Char(64)
+  count     Int
+  expiresAt DateTime @map("expires_at") @db.Timestamptz(3)
+
+  @@index([expiresAt])
+  @@map("admin_auth_rate_limits")
   @@schema("pachamole")
 }
 

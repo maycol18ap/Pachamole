@@ -5,6 +5,12 @@ export class ValidationError extends Error {
   }
 }
 
+export function handleApiNotFound(_req, res) {
+  return res.status(404).json({
+    error: { code: "NOT_FOUND", message: "Ruta no encontrada." },
+  });
+}
+
 const parserErrors = new Map([
   ["entity.parse.failed", [400, "INVALID_JSON", "El cuerpo contiene JSON malformado."]],
   ["entity.too.large", [413, "PAYLOAD_TOO_LARGE", "El cuerpo JSON supera el límite permitido."]],

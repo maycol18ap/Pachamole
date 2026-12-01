@@ -1,6 +1,6 @@
 # Contrato API v1 — para revisión humana
 
-La versión identifica el documento. Las rutas conservan el prefijo `/api`. Express sirve `GET /api/health`, `GET /api/products`, `GET /api/universities`, `POST /api/orders` y `GET /api/orders/track/:token`, con el manejo de errores de #17. Cada sección indica el estado de su ruta. Todos los importes con sufijo `Minor` se expresan como enteros en centavos de boliviano. [#18 / F1-05](https://github.com/maycol18ap/Pachamole/issues/18).
+La versión identifica el documento. Las rutas conservan el prefijo `/api`. Express sirve `GET /api/health`, `GET /api/products`, `GET /api/universities`, `POST /api/orders`, `GET /api/orders/track/:token`, `POST /api/admin/login` y `POST /api/admin/logout`, con el manejo de errores de #17. Cada sección indica el estado de su ruta. Todos los importes con sufijo `Minor` se expresan como enteros en centavos de boliviano. [#18 / F1-05](https://github.com/maycol18ap/Pachamole/issues/18).
 
 ## GET /api/products
 
@@ -195,14 +195,20 @@ Confirmar el abono en banca cambia el pago. Pasar a `scheduled` o `preparing` ex
 
 ## Endpoints de administración
 
-**Convenciones previstas desde F4-01.** Todas las operaciones administrativas requieren sesión y permisos comprobados en Express, salvo el inicio de sesión. Cookie de sesión `HttpOnly`, `Secure` en HTTPS, `SameSite` según el origen y protección CSRF para cambios de estado. Respuestas privadas con `Cache-Control: no-store`. En las rutas de pedidos admin, `:id` es el UUID interno que entrega la cola. Los cambios de pago y pedido se auditan con actor, fecha y motivo cuando corresponda.
+**Sesión implementada en F4-01.** Express emite la cookie `pachamole_admin_session` con `HttpOnly`, `SameSite=Lax`, `Path=/api/admin` y alcance exclusivo del host. Usa `Secure` en HTTPS. La cookie tiene una duración máxima de 12 horas. En PostgreSQL la sesión vence al cumplirse 12 horas desde el login o 1 hora desde la última actividad registrada. La guarda exige una sesión vigente y un administrador activo. Una consulta, incluido el polling, deja intacto el vencimiento. El servidor renueva la inactividad solo cuando una acción del panel registra actividad de forma explícita. Las respuestas administrativas llevan `Cache-Control: no-store`.
+
+Login, logout y solicitudes administrativas que cambian estado exigen un encabezado `Origin` que coincida exactamente con `ADMIN_ORIGIN` (esquema, host y puerto). Si falta, difiere o no hay origen configurado, devuelven `403 ADMIN_ORIGIN_FORBIDDEN`. CORS permite credenciales para el origen configurado. En llamadas desde otro origen del mismo sitio, el navegador debe usar `credentials: "include"`.
+
+En las rutas previstas de pedidos admin, `:id` es el UUID interno que entregará la cola. Los cambios de pago y pedido se auditarán con actor, fecha y motivo cuando corresponda.
 
 ### POST /api/admin/login y POST /api/admin/logout
 
-| Ruta prevista | Acceso y entrada | Respuesta de contrato |
+| Ruta implementada | Acceso y entrada | Respuesta |
 | --- | --- | --- |
-| `POST /api/admin/login` · F4-01 | Público con límite de intentos. JSON `{"username":"admin-demo","password":"<contraseña de prueba>"}`. | `200`, `Set-Cookie` de sesión y `{"authenticated":true}`. Credenciales inválidas devuelven `401` genérico. |
-| `POST /api/admin/logout` · F4-01 | Admin con protección CSRF y límite de frecuencia. Sin cuerpo. | `204 No Content`. Invalida la sesión y expira la cookie. |
+| `POST /api/admin/login` · F4-01 | JSON con `username` y `password` como textos. El usuario admite hasta 128 caracteres de entrada, se recorta y convierte a minúsculas. El resultado debe tener de 3 a 64 caracteres de `a-z`, `0-9`, punto, guion o guion bajo y empezar con letra o número. La contraseña admite de 1 a 1024 bytes UTF-8. | `200` con `Set-Cookie` y `{"authenticated":true}`. Campos inválidos devuelven `422 VALIDATION_ERROR`. Una cuenta inexistente o inactiva o una contraseña incorrecta devuelven el mismo `401 ADMIN_LOGIN_FAILED` con el mensaje «Credenciales inválidas.». |
+| `POST /api/admin/logout` · F4-01 | Cookie de sesión vigente y origen permitido. Sin cuerpo. | `204 No Content` tras revocar la sesión en PostgreSQL y expirar la cookie con el mismo alcance. La sesión ausente, inválida, vencida o revocada y la de un admin inactivo devuelven `401 ADMIN_SESSION_REQUIRED`. |
+
+Login admite 30 solicitudes por IP con origen permitido y 5 intentos con campos válidos por nombre de usuario normalizado. Logout admite 20 solicitudes por sesión autenticada. Cada ventana dura 15 minutos y comienza con la primera solicitud del cupo correspondiente. Al agotarlo, la API devuelve `429 RATE_LIMITED` con `Retry-After` en segundos. La creación de cuentas se realiza desde una terminal privada. [Configuración, alta y verificación](../../backend/prisma/README.md#autenticación-administrativa).
 
 ### GET /api/admin/orders
 
