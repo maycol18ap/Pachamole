@@ -15,6 +15,11 @@ Si el menú muestra «Ocurrió un error interno», consulta `curl -i http://loca
 - Con el seed cargado, abre el menú. Aparecen seis productos con precios en bolivianos. El combo Nachos Pacha figura como «Agotado» y su botón está deshabilitado. «Cargar más» muestra los tres productos restantes.
 - Detén Express antes de abrir el menú. Debe aparecer un mensaje de error con «Reintentar». Vuelve a iniciar Express y pulsa el botón para recuperar el catálogo.
 - Detén Express después de cargar los primeros seis productos. Pulsa «Cargar más» y verifica que los productos visibles sigan en pantalla. Inicia Express y pulsa «Reintentar carga de más productos».
+- Con un catálogo de prueba que devuelva El Originario disponible a `priceMinor: 1500`, agrégalo dos veces y abre «Carrito». Debe haber una sola línea con cantidad 2 y Bs 30,00 tanto en la línea como en «Subtotal estimado». El servidor confirmará el subtotal al registrar el pedido.
+- Usa «−» y «+», vuelve al menú y comprueba que la cantidad se conserve. «−» se deshabilita en 1 y «Quitar» en la última línea deja el carrito vacío. Intenta agregar un producto agotado y verifica que el botón esté deshabilitado. Las cantidades se conservan en memoria mientras navegas y se reinician al recargar la página.
+- Abre `#/checkout` con el carrito vacío y usa «Volver al menú». Agrega un producto, abre el carrito y pulsa «Continuar a los datos de entrega». Con el seed local, el selector ofrece UDI, Univalle y UCEBOL.
+- Completa el formulario y vuelve al carrito. Comprueba que conserve la cantidad y que, al regresar al checkout, los campos recuperen el borrador. Las notas son opcionales.
+- Pulsa «Validar datos» con la universidad sin elegir, con una fecha pasada y con una fecha futura a las 22:00. Comprueba el error correspondiente en cada caso. Para una fecha futura a las 11:00, aparece la confirmación de que los datos están listos para revisar.
 
 ## Comandos del frontend
 
