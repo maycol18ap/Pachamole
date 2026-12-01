@@ -52,12 +52,12 @@
     },
     {
       "categoria": "combos",
-      "nombre": "Nachos Pacha (Combo)",
-      "descripcion": "Totopos de maíz con queso, frejol, pico de gallo y salsa de la casa.",
+      "nombre": "Burrito al paso",
+      "descripcion": "Burritos locos mas refrescos",
       "precioBs": 35,
       "precioConfirmado": true,
       "enMenuInicial": true,
-      "disponible": false,
+      "disponible": true,
       "foto":"combo_burrito_al_paso.webp" 
     },
     {
