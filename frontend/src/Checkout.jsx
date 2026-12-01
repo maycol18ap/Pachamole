@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { isOutsideServiceHours, validateCheckout } from './checkout.js'
 import { fetchUniversities } from './services/universities.js'
 
-function Checkout({ cart, draft, onDraftChange, preparedOrder, onValidated }) {
+function Checkout({ cart, draft, onDraftChange, onValidated }) {
   const [catalog, setCatalog] = useState({ universities: [], loading: true, error: '' })
   const [attempt, setAttempt] = useState(0)
   const [errors, setErrors] = useState({})
@@ -61,13 +61,13 @@ function Checkout({ cart, draft, onDraftChange, preparedOrder, onValidated }) {
     event.preventDefault()
     const { errors, order } = validateCheckout(draft, universities, cart)
     setErrors(errors)
-    onValidated(order)
+    if (order) {
+      const university = universities.find(({ universityId }) => universityId === order.universityId)
+      onValidated(order, university.name)
+    }
   }
 
   const noUniversities = !loading && universities.length === 0
-  const isPrepared = preparedOrder
-    && Date.parse(preparedOrder.requestedFor) > now
-    && universities.some(({ universityId }) => universityId === preparedOrder.universityId)
 
   return (
     <>
@@ -124,9 +124,8 @@ function Checkout({ cart, draft, onDraftChange, preparedOrder, onValidated }) {
         {errors.items && <p role="alert">{errors.items}</p>}
         <div className="checkout-actions">
           <a href="#/carrito">Volver al carrito</a>
-          <button type="submit" disabled={universities.length === 0}>Validar datos</button>
+          <button type="submit" disabled={universities.length === 0}>Revisar pedido</button>
         </div>
-        {isPrepared && <p role="status">Datos validados para revisar tu pedido.</p>}
       </form>
     </>
   )
