@@ -1,6 +1,6 @@
 # Contrato API v1 — para revisión humana
 
-La versión identifica el documento. Las rutas conservan el prefijo `/api`. Express sirve `GET /api/health`, `GET /api/products`, `POST /api/orders` y `GET /api/orders/track/:token`, con el manejo de errores de #17. Cada sección indica el estado de su ruta. Todos los importes con sufijo `Minor` se expresan como enteros en centavos de boliviano. [#18 / F1-05](https://github.com/maycol18ap/Pachamole/issues/18).
+La versión identifica el documento. Las rutas conservan el prefijo `/api`. Express sirve `GET /api/health`, `GET /api/products`, `GET /api/universities`, `POST /api/orders` y `GET /api/orders/track/:token`, con el manejo de errores de #17. Cada sección indica el estado de su ruta. Todos los importes con sufijo `Minor` se expresan como enteros en centavos de boliviano. [#18 / F1-05](https://github.com/maycol18ap/Pachamole/issues/18).
 
 ## GET /api/products
 
@@ -79,7 +79,7 @@ curl -sS -i -H 'Content-Type: application/json' --data-binary '{"items":' \
 curl -sS -i http://localhost:3000/api/health
 ```
 
-Resultados esperados en orden. `200`, `404 NOT_FOUND`, `400 INVALID_JSON` y `200`. Para reproducir también `422`, el límite de cuerpo al byte y el `500` genérico, ejecuta `pnpm --dir backend exec node --test test/validation.test.js`. La suite monta `POST /api/test/orders` y `GET /api/test/failure` en una instancia de prueba. El arranque normal devuelve `404` JSON para las rutas de negocio previstas.
+Resultados esperados en orden. `200`, `404 NOT_FOUND`, `400 INVALID_JSON` y `200`. Para reproducir también `422`, el límite de cuerpo al byte y el `500` genérico, ejecuta `pnpm --dir backend exec node --test test/validation.test.js`. La suite monta `POST /api/test/orders` y `GET /api/test/failure` en una instancia de prueba. El arranque normal devuelve `404` JSON para las rutas aún sin implementar.
 
 ## Errores JSON comunes
 
@@ -107,15 +107,17 @@ Resultados esperados en orden. `200`, `404 NOT_FOUND`, `400 INVALID_JSON` y `200
 }
 ```
 
-**Previstos.** Las rutas de negocio usarán el mismo formato para `401 UNAUTHORIZED` (sesión ausente o credenciales inválidas), `403 FORBIDDEN` (permiso insuficiente o protección CSRF), `404 NOT_FOUND` (recurso inexistente o token inválido), `409 CONFLICT` (estado, disponibilidad o clave en conflicto) y `429 RATE_LIMITED` (límite de frecuencia). Los adjuntos tienen su propio límite y usarán `413 PAYLOAD_TOO_LARGE` al excederlo y `415 UNSUPPORTED_MEDIA_TYPE` para tipos inadmisibles.
+El registro de pedidos usa el mismo formato para `409 CONFLICT` y `429 RATE_LIMITED`. Las rutas previstas usarán también `401 UNAUTHORIZED` (sesión ausente o credenciales inválidas), `403 FORBIDDEN` (permiso insuficiente o protección CSRF) y `404 NOT_FOUND` (recurso inexistente o token inválido). Los adjuntos tienen su propio límite y usarán `413 PAYLOAD_TOO_LARGE` al excederlo y `415 UNSUPPORTED_MEDIA_TYPE` para tipos inadmisibles.
 
 ## GET /api/universities
 
-**Previsto en F3-02 para el checkout.** Acceso público. Entrada sin parámetros ni cuerpo. Respuesta `200 OK` con los tres destinos admitidos. El `universityId` público es el slug que se envía al registrar el pedido. Express resuelve el UUID interno.
+**Implementado en F3-02 para el checkout.** Acceso público. Entrada sin parámetros ni cuerpo. Express lee PostgreSQL y responde `200 OK` con los destinos cargados, en el orden UDI, Univalle y UCEBOL. Si faltan filas, la lista solo incluye las disponibles y puede estar vacía. El `universityId` público es el slug que Express usará para resolver el UUID interno al registrar el pedido. Un fallo de lectura devuelve `500 INTERNAL_ERROR` con el formato común.
 
 ```json
 {"universities":[{"universityId":"udi","name":"UDI"},{"universityId":"univalle","name":"Univalle"},{"universityId":"ucebol","name":"UCEBOL"}]}
 ```
+
+En `#/checkout`, React limita la selección a los destinos recibidos. La fecha y hora se interpretan en `America/La_Paz`. Deben ser futuras, desde las 11:00 inclusive hasta las 22:00 exclusive. React prepara `requestedFor` con segundos y desfase explícito, junto con los datos de contacto y los ítems del carrito, para la revisión del #30.
 
 ## POST /api/orders
 
@@ -141,18 +143,18 @@ Idempotency-Key: d5f776a8-d3d6-4ca2-8904-372ea49083cf
 | Campo | Reglas de entrada |
 | --- | --- |
 | `customer` | Objeto requerido. `name` es texto no vacío de hasta 100 caracteres. `phone` es una cadena de ocho dígitos. |
-| `universityId` | Uno de `udi`, `univalle`, `ucebol`. |
+| `universityId` | Uno de `udi`, `univalle`, `ucebol`. El destino debe estar cargado en PostgreSQL. |
 | `deliveryReference`, `notes` | Referencia no vacía de hasta 200 caracteres. Observaciones opcionales de hasta 500 caracteres. |
 | `requestedFor` | Fecha futura válida con hora, segundos y `Z` o desfase explícito, entre las 11:00 inclusive y las 22:00 exclusive en `America/La_Paz`. F5-02 añadirá franjas, tiempos de preparación y capacidad configurables. |
 | `items` | Lista no vacía. Cada `productId` es el UUID devuelto por el catálogo y cada `quantity` es un entero seguro mayor que cero. Express consolida UUID repetidos y valida los límites de cantidades e importes antes de persistir. |
 
 La ruta exige UUID en los ítems, verifica la fecha y el horario base y consulta que el producto esté activo y disponible. El catálogo registra disponibilidad como un booleano. La cantidad restante en inventario y la capacidad por franja requieren sus propios modelos.
 
-**Respuesta.** `201 Created` y `Cache-Control: no-store` al registrar el pedido. El ejemplo usa el UUID de El Originario del catálogo y dos unidades a 1400 centavos. Express toma precio y disponibilidad de la BD, ignora importes y estados enviados por el cliente y guarda el precio por ítem. El QR cubre solo `foodTotalMinor`. El envío se coordina y paga aparte (aprox. Bs 5–10). El registro se completa aunque el cliente nunca abra WhatsApp.
+**Respuesta.** `201 Created` y `Cache-Control: no-store` al registrar el pedido. El ejemplo usa dos unidades de El Originario a 1400 centavos según el catálogo de prueba. Express toma precio y disponibilidad de la BD, ignora importes y estados enviados por el cliente y guarda el precio por ítem. El QR cubre solo `foodTotalMinor`. El envío se coordina y paga aparte (aprox. Bs 5–10). El registro se completa aunque el cliente nunca abra WhatsApp.
 
 ```json
 {
-  "publicId": "PM-DEMO-001",
+  "publicId": "PM-0A1B2C3D4E5F678901",
   "trackingToken": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
   "orderStatus": "pending",
   "paymentStatus": "pending",

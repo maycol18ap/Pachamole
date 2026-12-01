@@ -1,0 +1,44 @@
+export function cartReducer(cart, action) {
+  switch (action.type) {
+    case 'add': {
+      const { productId, available } = action.product
+      if (!available) return cart
+
+      const quantity = (cart.get(productId) ?? 0) + 1
+      if (!Number.isSafeInteger(quantity)) return cart
+
+      return new Map(cart).set(productId, quantity)
+    }
+    case 'decrease': {
+      const quantity = cart.get(action.productId)
+      if (quantity === undefined || quantity <= 1) return cart
+
+      return new Map(cart).set(action.productId, quantity - 1)
+    }
+    case 'remove': {
+      if (!cart.has(action.productId)) return cart
+
+      const updated = new Map(cart)
+      updated.delete(action.productId)
+      return updated
+    }
+    default:
+      return cart
+  }
+}
+
+export function summarizeCart(products, cart) {
+  const lines = []
+  let subtotalMinor = 0
+
+  for (const product of products) {
+    const quantity = cart.get(product.productId)
+    if (quantity === undefined) continue
+
+    const lineSubtotalMinor = product.priceMinor * quantity
+    lines.push({ product, quantity, subtotalMinor: lineSubtotalMinor })
+    subtotalMinor += lineSubtotalMinor
+  }
+
+  return { lines, subtotalMinor }
+}
