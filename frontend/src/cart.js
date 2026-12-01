@@ -1,5 +1,13 @@
+const priceFormatter = new Intl.NumberFormat('es-BO', { style: 'currency', currency: 'BOB' })
+
+export function formatPrice(priceMinor) {
+  return priceFormatter.format(priceMinor / 100)
+}
+
 export function cartReducer(cart, action) {
   switch (action.type) {
+    case 'clear':
+      return new Map()
     case 'add': {
       const { productId, available } = action.product
       if (!available) return cart

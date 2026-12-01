@@ -1,0 +1,57 @@
+import { apiBaseUrl, publicErrorMessage } from './api.js'
+
+const fallbackMessage = 'No pudimos confirmar el registro del pedido.'
+const rejectedStatuses = new Set([400, 409, 413, 415, 422])
+
+function isValidReceipt(body) {
+  return typeof body?.publicId === 'string' && body.publicId.trim()
+    && typeof body.trackingToken === 'string' && /^[A-Za-z0-9_-]{43}$/.test(body.trackingToken)
+    && body.orderStatus === 'pending' && body.paymentStatus === 'pending'
+    && Number.isSafeInteger(body.foodTotalMinor) && body.foodTotalMinor >= 0
+}
+
+async function postOrder(key, body) {
+  let response
+  let data
+  try {
+    response = await fetch(`${apiBaseUrl}/api/orders`, {
+      method: 'POST',
+      headers: {
+        Accept: 'application/json',
+        'Content-Type': 'application/json',
+        'Idempotency-Key': key,
+      },
+      body,
+    })
+    data = await response.json()
+  } catch {
+    return { message: fallbackMessage, uncertain: true }
+  }
+
+  if (response.status === 201 && isValidReceipt(data)) {
+    const { publicId, trackingToken, foodTotalMinor, paymentStatus } = data
+    return { receipt: { publicId, trackingToken, foodTotalMinor, paymentStatus } }
+  }
+
+  const details = Array.isArray(data?.error?.details) ? data.error.details : []
+  return {
+    message: publicErrorMessage(data, fallbackMessage),
+    details: details.map((detail) => detail?.message).filter((message) => typeof message === 'string' && message.trim()),
+    uncertain: !rejectedStatuses.has(response.status),
+  }
+}
+
+export function createOrderAttempt(order) {
+  const key = crypto.randomUUID()
+  const body = JSON.stringify(order)
+  let locked = false
+
+  return function submit() {
+    if (locked) return null
+    locked = true
+    return postOrder(key, body).then((result) => {
+      if (!result.receipt) locked = false
+      return result
+    })
+  }
+}

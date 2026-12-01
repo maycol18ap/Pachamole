@@ -1,4 +1,9 @@
-const apiBaseUrl = (import.meta.env?.VITE_API_BASE_URL || 'http://localhost:3000').replace(/\/+$/, '')
+export const apiBaseUrl = (import.meta.env?.VITE_API_BASE_URL || 'http://localhost:3000').replace(/\/+$/, '')
+
+export function publicErrorMessage(body, fallbackMessage) {
+  const message = body?.error?.message
+  return typeof message === 'string' && message.trim() ? message : fallbackMessage
+}
 
 export async function fetchApiJson(path, signal, fallbackMessage) {
   let response
@@ -15,8 +20,7 @@ export async function fetchApiJson(path, signal, fallbackMessage) {
   }
 
   if (!response.ok) {
-    const message = body?.error?.message
-    throw new Error(typeof message === 'string' && message.trim() ? message : fallbackMessage)
+    throw new Error(publicErrorMessage(body, fallbackMessage))
   }
 
   return body

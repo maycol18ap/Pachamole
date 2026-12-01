@@ -1,18 +1,11 @@
-import { useEffect, useReducer, useState } from 'react'
+import { useEffect, useReducer, useRef, useState } from 'react'
 import Checkout from './Checkout.jsx'
-import { cartReducer, summarizeCart } from './cart.js'
+import OrderReview from './OrderReview.jsx'
+import { cartReducer, formatPrice, summarizeCart } from './cart.js'
 import { emptyCheckoutDraft } from './checkout.js'
+import { createOrderAttempt } from './services/orders.js'
 import { fetchProducts } from './services/products.js'
 import './App.css'
-
-const priceFormatter = new Intl.NumberFormat('es-BO', {
-  style: 'currency',
-  currency: 'BOB',
-})
-
-function formatPrice(priceMinor) {
-  return priceFormatter.format(priceMinor / 100)
-}
 
 function EmptyCart() {
   return (
@@ -90,11 +83,15 @@ function App() {
   const [error, setError] = useState(null)
   const [cart, dispatch] = useReducer(cartReducer, null, () => new Map())
   const [checkoutDraft, setCheckoutDraft] = useState(emptyCheckoutDraft)
-  const [preparedOrder, setPreparedOrder] = useState(null)
+  const [review, setReview] = useState(null)
+  const [registration, setRegistration] = useState(null)
+  const orderAttempt = useRef(null)
   const [hash, setHash] = useState(() => window.location.hash)
   const isCart = hash === '#/carrito'
   const isCheckout = hash === '#/checkout'
-  const isMenu = !isCart && !isCheckout
+  const isReview = hash === '#/revisar-pedido'
+  const isMenu = !isCart && !isCheckout && !isReview
+  const registrationLocked = registration?.pending || registration?.uncertain
   const isLoading = requestedOffset !== null
 
   useEffect(() => {
@@ -142,17 +139,61 @@ function App() {
 
   function updateCart(action) {
     dispatch(action)
-    setPreparedOrder(null)
+    resetReview()
   }
 
   function updateCheckoutDraft(name, value) {
     setCheckoutDraft((draft) => ({ ...draft, [name]: value }))
-    setPreparedOrder(null)
+    resetReview()
   }
 
-  let checkoutScreen
-  if (isCheckout) {
-    checkoutScreen = cart.size === 0 ? (
+  function resetReview() {
+    setReview(null)
+    setRegistration(null)
+    orderAttempt.current = null
+  }
+
+  function reviewCheckout(order, universityName) {
+    resetReview()
+    setReview({ order, universityName })
+    window.location.hash = '#/revisar-pedido'
+  }
+
+  async function registerReviewedOrder() {
+    if (!review || registration?.receipt || cart.size === 0) return
+    if (!registrationLocked && Date.parse(review.order.requestedFor) <= Date.now()) {
+      resetReview()
+      return
+    }
+    if (!globalThis.crypto?.randomUUID) {
+      setRegistration({ message: 'Abre Pachamole mediante HTTPS o localhost para registrar tu pedido.' })
+      return
+    }
+
+    orderAttempt.current ??= createOrderAttempt(review.order)
+    const request = orderAttempt.current()
+    if (!request) return
+
+    setRegistration({ pending: true })
+    const result = await request
+    setRegistration(result)
+    if (result.receipt) {
+      dispatch({ type: 'clear' })
+      setCheckoutDraft(emptyCheckoutDraft)
+      setReview(null)
+    }
+  }
+
+  let orderScreen
+  if (registrationLocked && !isReview) {
+    orderScreen = (
+      <div className="cart-summary">
+        <h1>Registro pendiente de confirmación</h1>
+        <a href="#/revisar-pedido">Volver a revisar el pedido</a>
+      </div>
+    )
+  } else if (isCheckout) {
+    orderScreen = cart.size === 0 ? (
       <>
         <h1>Datos de entrega</h1>
         <EmptyCart />
@@ -162,23 +203,34 @@ function App() {
         cart={cart}
         draft={checkoutDraft}
         onDraftChange={updateCheckoutDraft}
-        preparedOrder={preparedOrder}
-        onValidated={setPreparedOrder}
+        onValidated={reviewCheckout}
+      />
+    )
+  } else if (isReview) {
+    orderScreen = (
+      <OrderReview
+        products={products}
+        cart={cart}
+        review={review}
+        registration={registration}
+        onRegister={registerReviewedOrder}
       />
     )
   }
 
   return (
     <div className="catalog">
-      <nav className="catalog-nav" aria-label="Menú y carrito">
-        <a href="#/" aria-current={isMenu ? 'page' : undefined}>Menú</a>
-        <a href="#/carrito" aria-current={isCart ? 'page' : undefined}>Carrito</a>
-      </nav>
+      {!registrationLocked && (
+        <nav className="catalog-nav" aria-label="Menú y carrito">
+          <a href="#/" aria-current={isMenu ? 'page' : undefined}>Menú</a>
+          <a href="#/carrito" aria-current={isCart ? 'page' : undefined}>Carrito</a>
+        </nav>
+      )}
 
       <main>
-        {checkoutScreen}
-        {isCart && <Cart products={products} cart={cart} dispatch={updateCart} />}
-        {isMenu && (
+        {orderScreen}
+        {!registrationLocked && isCart && <Cart products={products} cart={cart} dispatch={updateCart} />}
+        {!registrationLocked && isMenu && (
           <>
             <h1>Menú Pachamole</h1>
 

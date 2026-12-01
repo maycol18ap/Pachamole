@@ -19,7 +19,15 @@ Si el menú muestra «Ocurrió un error interno», consulta `curl -i http://loca
 - Usa «−» y «+», vuelve al menú y comprueba que la cantidad se conserve. «−» se deshabilita en 1 y «Quitar» en la última línea deja el carrito vacío. Intenta agregar un producto agotado y verifica que el botón esté deshabilitado. Las cantidades se conservan en memoria mientras navegas y se reinician al recargar la página.
 - Abre `#/checkout` con el carrito vacío y usa «Volver al menú». Agrega un producto, abre el carrito y pulsa «Continuar a los datos de entrega». Con el seed local, el selector ofrece UDI, Univalle y UCEBOL.
 - Completa el formulario y vuelve al carrito. Comprueba que conserve la cantidad y que, al regresar al checkout, los campos recuperen el borrador. Las notas son opcionales.
-- Pulsa «Validar datos» con la universidad sin elegir, con una fecha pasada y con una fecha futura a las 22:00. Comprueba el error correspondiente en cada caso. Para una fecha futura a las 11:00, aparece la confirmación de que los datos están listos para revisar.
+- Pulsa «Revisar pedido» con la universidad sin elegir, con una fecha pasada y con una fecha futura a las 22:00. Comprueba el error correspondiente en cada caso. Con datos válidos, se abre `#/revisar-pedido` con los productos y cantidades, la entrega en hora de Bolivia, el subtotal estimado y el aviso de envío aparte. Usa «Editar datos de entrega» para volver al borrador.
+
+### Registro del pedido
+
+Usa datos ficticios y el entorno local del primer arranque. En la pestaña Red del navegador, comprueba que abrir la revisión o volver a editar genere cero `POST /api/orders`. Un doble clic en «Registrar pedido» debe generar un solo POST.
+
+Para comprobar el reintento, simula un fallo de red en el POST. Restablece la conexión y usa «Reintentar registro». Compara el cuerpo y la cabecera `Idempotency-Key` de ambas solicitudes en la pestaña Red. Un fallo conserva el carrito. Ante una respuesta no confirmada, el intento original queda abierto hasta que Express confirme o rechace el registro. El borrador, el intento y la confirmación viven en memoria durante la navegación por hashes y se pierden al recargar la página.
+
+Si cambias el precio de un producto en el catálogo local después de abrir la revisión, la confirmación debe mostrar el total de comida del `201`, el ID público y el pago pendiente. Ese `201` vacía el carrito y retira el botón de registro. El token privado queda en `registration.receipt.trackingToken` dentro de `App` para el [#32](https://github.com/maycol18ap/Pachamole/issues/32), fuera de la interfaz y los logs.
 
 ## Comandos del frontend
 
