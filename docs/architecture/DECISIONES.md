@@ -15,6 +15,7 @@
 | ADR-011 | GitHub Projects para tareas + Issues y PR | Acordado como proceso | Evidencias verificables |
 | ADR-012 | Codex implementa Issues pequeños, humano revisa | Nuevo plan | Evitar cambios gigantes no revisados |
 | ADR-013 | Límite JSON de 100 KiB y errores con código y mensaje público | Propuesto en el PR del issue #17 (2026-11-25) | Mantener explícito el límite del parser y enviar errores JSON con formato estable. Se consideró usar el manejo predeterminado de Express, que da menos control sobre la respuesta. Los clientes pueden distinguir los errores de lectura, tamaño y validación. |
+| ADR-014 | Sesión administrativa opaca y límites compartidos en PostgreSQL | Implementado en #42 (2026-12-01) | PostgreSQL permite revocar la sesión, aplicar vencimientos y compartir contadores entre instancias de Express. Se consideraron JWT y contadores en memoria. La migración aditiva conserva los IDs de administración que usa la auditoría. |
 
 ### Estado real del repositorio conocido (último árbol compartido)
 - `frontend/`: plantilla React/Vite con `App.jsx`, CSS, `package.json`.

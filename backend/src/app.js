@@ -5,15 +5,21 @@ import { createProductsRouter } from "./modules/catalog/products.routes.js";
 import { createUniversitiesRouter } from "./modules/catalog/universities.routes.js";
 import { createOrdersRouter } from "./modules/orders/orders.routes.js";
 import { createTrackingRouter } from "./modules/orders/tracking.routes.js";
-import { handleApiError } from "./middleware/api-errors.js";
+import { createAdminRouter } from "./modules/admin/admin.routes.js";
+import { handleApiError, handleApiNotFound } from "./middleware/api-errors.js";
 import { prisma } from "./config/prisma.js";
 
 export const JSON_BODY_LIMIT = 100 * 1024;
 
-export function createApp(apiRouter, database = prisma) {
+export function createApp(apiRouter, database = prisma, adminOptions) {
   const app = express();
+  const parseJson = express.json({ limit: JSON_BODY_LIMIT, strict: false });
+  app.use("/api/admin", createAdminRouter(database, parseJson, {
+    origin: process.env.ADMIN_ORIGIN,
+    ...adminOptions,
+  }));
   app.use(cors({ origin: "http://localhost:5173" }));
-  app.use(express.json({ limit: JSON_BODY_LIMIT, strict: false }));
+  app.use(parseJson);
   app.use("/api", healthRouter);
   app.use("/api", createProductsRouter(database));
   app.use("/api", createUniversitiesRouter(database));
@@ -22,11 +28,7 @@ export function createApp(apiRouter, database = prisma) {
   if (apiRouter) {
     app.use("/api", apiRouter);
   }
-  app.use("/api", (_req, res) => {
-    res.status(404).json({
-      error: { code: "NOT_FOUND", message: "Ruta no encontrada." },
-    });
-  });
+  app.use("/api", handleApiNotFound);
   app.use(handleApiError);
   return app;
 }

@@ -51,6 +51,35 @@ PACHAMOLE_SEED_TEST_DATABASE_URL="$DATABASE_URL" pnpm --dir backend test
 
 Aplica la migración a una base local descartable llamada `pachamole_test_orders` y define `PACHAMOLE_ORDERS_TEST_DATABASE_URL` con su URL y `schema=pachamole`. La suite crea pedidos y productos ficticios en esa base. Desde la raíz, ejecuta `pnpm --dir backend exec node --test test/orders.test.js`.
 
+## Autenticación administrativa
+
+Configura `ADMIN_ORIGIN` como el origen completo del panel, sin ruta ni barra final. Usa HTTPS en el despliegue y mantén el panel y su API en el mismo sitio para que funcione `SameSite=Lax`. Para desarrollo local, usa por ejemplo `http://localhost:5173` y abre la API con el mismo nombre de host. Si el panel y la API tienen puertos distintos, usa `credentials: "include"` en `fetch`. Si falta `ADMIN_ORIGIN`, las solicitudes administrativas que cambian estado devuelven `403`.
+
+Con `DATABASE_URL` y `DIRECT_URL` apuntando a la base del entorno elegido, aplica las migraciones y genera el cliente. Ejecuta el alta desde una terminal privada.
+
+```bash
+pnpm --dir backend exec prisma migrate deploy
+pnpm --dir backend db:generate
+pnpm --dir backend admin:create --username operacion
+```
+
+El comando pide la contraseña dos veces con entrada oculta y requiere al menos 15 caracteres y hasta 1024 bytes UTF-8. Captúrala en el prompt interactivo y guárdala en el gestor de contraseñas del equipo. Para habilitar el login de un administrador histórico, añade `--admin-id UUID` al comando. Las credenciales solo se pueden asignar así si ese registro todavía carece de ellas. Se conservan su ID, estado activo y vínculos con pagos y auditoría. Una cuenta nueva se crea activa.
+
+El backend usa `@node-rs/argon2@2.2.1`, un enlace mantenido a Argon2 de Rust compatible con Node 22 y distribuido con binarios precompilados. Usa Argon2id con 19 MiB, 2 iteraciones, paralelismo 1 y un salt aleatorio individual de 16 bytes. La sesión almacena el SHA-256 del token aleatorio de 32 bytes. [Versiones de la dependencia](https://github.com/napi-rs/node-rs/releases/tag/@node-rs%2Fargon2%402.2.1).
+
+El límite de login por IP usa `req.socket.remoteAddress` y cuenta una IPv4 representada como IPv6 en el mismo cupo que la IPv4 equivalente. Un proxy puede agrupar a usuarios bajo la misma IP y, en ese caso, compartirán el cupo de 30 solicitudes. Express ignora `X-Forwarded-For` y `Forwarded` para este límite. PostgreSQL reinicia cada contador al volver a usarlo tras su vencimiento. Las filas de contadores vencidos y sesiones revocadas o vencidas se pueden purgar mediante mantenimiento de la base.
+
+Las futuras rutas se montan mediante la opción `protectedRoutes` del router administrativo, que aplica la guarda, la comprobación de origen para cambios de estado y `Cache-Control: no-store`. Para renovar la inactividad tras una acción autorizada, la ruta llama a `recordAdminActivity(db, req.adminSession)`. `req.adminSession.adminId` está disponible para auditoría. Las lecturas y el polling solo usan la guarda.
+
+Para probar el flujo, aplica las migraciones en una base local descartable llamada `pachamole_test_admin` y sustituye la URL ficticia por la de esa base.
+
+```bash
+PACHAMOLE_ADMIN_TEST_DATABASE_URL='postgresql://pachamole_local:clave_ficticia@127.0.0.1:5432/pachamole_test_admin?schema=pachamole' \
+pnpm --dir backend exec node --test test/admin-auth.test.js
+```
+
+La suite monta una ruta protegida de prueba, crea cuentas ficticias y ajusta las fechas en PostgreSQL para comprobar los vencimientos de inmediato. Para verificar login y logout desde un cliente del mismo sitio, envía las dos solicitudes con el origen configurado y comprueba el `200` con cookie, el `204` que la expira y el `401` si se reenvía la cookie anterior. [Contrato de autenticación](../../docs/architecture/API_CONTRATO.md#post-apiadminlogin-y-post-apiadminlogout).
+
 ### Reset de una base local descartable
 
 `migrate reset` borra el esquema y vuelve a aplicar sus migraciones. Úsalo únicamente para la base local descartable `pachamole_dev`. En el comando de ejemplo, sustituye solo el usuario, la contraseña y, si corresponde, el puerto local. Las dos URLs se fijan para ese proceso. Confirma el destino `127.0.0.1` y `pachamole_dev` en la salida de Prisma antes de aceptar el borrado.
