@@ -1,10 +1,25 @@
 # Estado actual — registro vivo del proyecto
 
-**Fecha de corte** — 2026-11-27, America/La_Paz. **Fase activa** — F1. F0 está integrada y se repitió su verificación técnica. La aprobación de otra persona del equipo sigue sin registro en la verificación del 25 de noviembre. El experimento de demanda sintética avanza en paralelo. [Roadmap](ROADMAP.md).
+**Fecha de corte** — 2026-12-01, America/La_Paz. **Fase activa** — F4. **F3 completada.** [Roadmap](ROADMAP.md).
 
-- **`main` en GitHub y base de la revisión local** — `b64f237a36c50ba316abb9a631aff5cf64a385e0`, merge del PR #23. La rama local `docs/18-contrato-api-v1` parte de ese SHA. [Commit en GitHub](https://github.com/maycol18ap/Pachamole/commit/b64f237a36c50ba316abb9a631aff5cf64a385e0).
+- **Base de la revisión local** — `docs/cierre-f3` parte de `c8d231ca70d0ee88336a12965fc6c82d98ce4ae2`, el merge del PR #49 en `main` del 1 de diciembre. [Commit en GitHub](https://github.com/maycol18ap/Pachamole/commit/c8d231ca70d0ee88336a12965fc6c82d98ce4ae2).
 
-## F0 · Entorno, arranque y colaboración
+## F3 · Registro y seguimiento de pedidos
+
+GitHub registra como completados los seis Issues de F3, desde el carrito hasta el seguimiento privado. [#27](https://github.com/maycol18ap/Pachamole/issues/27), [#28](https://github.com/maycol18ap/Pachamole/issues/28), [#29](https://github.com/maycol18ap/Pachamole/issues/29), [#30](https://github.com/maycol18ap/Pachamole/issues/30), [#31](https://github.com/maycol18ap/Pachamole/issues/31) y [#32](https://github.com/maycol18ap/Pachamole/issues/32).
+
+- **Pedido único ante reintentos.** En Express con PostgreSQL local, dos solicitudes concurrentes con el mismo pedido y la misma `Idempotency-Key` devolvieron el mismo `201` y dejaron un solo pedido registrado. Un reintento posterior devolvió la respuesta original y mantuvo un único registro. También se verificaron el doble clic y el reintento de red desde React. [PR #37](https://github.com/maycol18ap/Pachamole/pull/37), [PR #41](https://github.com/maycol18ap/Pachamole/pull/41) y [prueba de integración](../../backend/test/orders.test.js#L101).
+- **Reapertura del enlace privado.** El PR #49 del seguimiento está fusionado en `main`. La verificación con navegador, Express y PostgreSQL local recuperó el mismo pedido al abrir el enlace en una sesión nueva. La recarga hizo un solo GET y conservó «Pago pendiente». [PR #49](https://github.com/maycol18ap/Pachamole/pull/49) y [pasos de verificación](../../frontend/README.md#registro-del-pedido).
+
+## F4 · QR, comprobantes, autenticación y verificación manual
+
+**Siguiente trabajo.** Implementar la autenticación administrativa segura con credenciales protegidas, sesión segura, límites de intentos y pruebas de acceso sin sesión. El Issue está abierto. [#42 / F4-01](https://github.com/maycol18ap/Pachamole/issues/42).
+
+## Historial hasta el 27 de noviembre
+
+Al corte del 27 de noviembre de 2026, la fase activa era F1. F0 estaba integrada y se había repetido su verificación técnica. En la verificación del 25 de noviembre seguía sin registro la aprobación de otra persona del equipo. El experimento de demanda sintética avanzaba en paralelo. La rama local `docs/18-contrato-api-v1` partía de `b64f237a36c50ba316abb9a631aff5cf64a385e0`, merge del PR #23 en `main`. [Commit en GitHub](https://github.com/maycol18ap/Pachamole/commit/b64f237a36c50ba316abb9a631aff5cf64a385e0).
+
+### F0 · Entorno, arranque y colaboración
 
 | Avance | Estado al corte |
 | --- | --- |
@@ -12,7 +27,7 @@
 | Frontend y backend | `main` incluye la plantilla React/Vite y Express con `GET /api/health`. Health devuelve `200` con JSON y timestamp UTC. Express toma `PORT` del entorno o de `backend/.env` y usa `3000` por defecto. Una ruta inexistente devuelve `404`. [PR #12](https://github.com/maycol18ap/Pachamole/pull/12), [#10](https://github.com/maycol18ap/Pachamole/issues/10), [pantalla inicial](../../frontend/src/App.jsx) y [arranque del backend](../../backend/src/index.js). |
 | Colaboración y revisión | En la verificación del 25 de noviembre, GitHub mostraba #6–#10 cerrados, el tablero respondió HTTP `200` y el PR #13 fusionado figuraba con una lista vacía de revisiones formales. Las plantillas están versionadas. Queda registrar la aprobación de otra persona del equipo y enlazarla desde #9. [Plantilla de PR](../../.github/pull_request_template.md), [tablero](https://github.com/users/maycol18ap/projects/2), [#9](https://github.com/maycol18ap/Pachamole/issues/9) y [PR #13](https://github.com/maycol18ap/Pachamole/pull/13). |
 
-## F1 · Modelo, persistencia y API
+### F1 · Modelo, persistencia y API
 
 | Avance | Estado al corte |
 | --- | --- |
@@ -24,7 +39,7 @@
 
 Para cerrar F1 queda la revisión humana del contrato y la verificación pendiente de la migración y de ambas conexiones en un proyecto de desarrollo de Supabase. El catálogo conectado, el carrito, el registro y seguimiento de pedidos, el QR, los comprobantes y el panel administrativo siguen en el roadmap. [#15](https://github.com/maycol18ap/Pachamole/issues/15) y [roadmap](ROADMAP.md).
 
-## Verificación local del 27 de noviembre
+### Verificación local del 27 de noviembre
 
 Pruebas sobre el código de `b64f237`, con Node `22.23.1` y pnpm `12.14.0`. Los ejemplos de contrato se comprobaron sobre el diff documental de #18.
 
@@ -34,11 +49,11 @@ Pruebas sobre el código de `b64f237`, con Node `22.23.1` y pnpm `12.14.0`. Los 
 | HTTP y validación | Las cuatro sondas documentadas devolvieron `200`, `404 NOT_FOUND`, `400 INVALID_JSON` y `200` en Express. Las peticiones válidas a `GET /api/products` y `POST /api/orders` devolvieron `404` JSON en el arranque normal. La suite aislada de validación pasó **7/7**, incluidos `422`, el límite exacto de 100 KiB, el rechazo al excederlo por un byte y el `500` genérico. |
 | Compatibilidad del contrato con React | Una comprobación local leyó los payloads directamente del Markdown. Los dos productos coincidieron con los UUID, precios y disponibilidad del seed. El pedido reutilizó el UUID disponible y el total de dos unidades dio 2800 centavos. El validador actual aceptó tanto el ejemplo v1 como el identificador anterior `producto_1`. Un render estático de React con los payloads propuestos mostró Bs 14,00 y Bs 35,00, deshabilitó el agregado del producto agotado y representó el error y el catálogo vacío. |
 
-## F7 · Demanda simulada en paralelo
+### F7 · Demanda simulada en paralelo
 
 El generador y su CSV están integrados en el merge `1183e650ca84d4b4feca5fdb14e4e568019c6c25` desde `ceec535d7d1eb21d8fc7c1a6687761f7deb92928`. El Issue #4 está cerrado y corresponde al generador F7-01. La semilla `42` produce una fila por cada combinación de 500 horas y tres universidades, para un total de 1.500 registros sintéticos. El avance verificado llega a generar y comprobar los datos. Queda comparar una predicción sencilla con un modelo de regresión, separar entrenamiento y evaluación por tiempo y reportar MAE y RMSE. Los datos simulados sirven para el experimento académico. [PR #11](https://github.com/maycol18ap/Pachamole/pull/11), [Issue #4](https://github.com/maycol18ap/Pachamole/issues/4), [guía ML](../../ml/README.md), [CSV](../../ml/data/synthetic/demand_data.csv) y [F7-02](ISSUES.md#f7-02--baseline-y-modelo-regresión-con-evaluación-temporal).
 
-## Pruebas repetidas el 25 de noviembre
+### Pruebas repetidas el 25 de noviembre
 
 Todas las pruebas de esta tabla se ejecutaron sobre un clon fresco de `main` en `5603ed75f1252e6d93ff28b2efec5aed82fe0bf5`. Entorno Fedora 45 x86_64, Node `22.23.1` y pnpm `12.14.0`.
 
@@ -52,7 +67,7 @@ Todas las pruebas de esta tabla se ejecutaron sobre un clon fresco de `main` en 
 
 Los arranques y las pruebas de base se hicieron en local. Siguen pendientes la validación de las dos conexiones en Supabase, el despliegue en Vercel y las pruebas de un pedido completo una vez implementado ese flujo. El reset se mantuvo como procedimiento documentado.
 
-## Evidencia anterior conservada
+### Evidencia anterior conservada
 
 | SHA de la evidencia | Resultado registrado |
 | --- | --- |
@@ -61,7 +76,7 @@ Los arranques y las pruebas de base se hicieron en local. Siguen pendientes la v
 | `2f44857982fd1e29553bd0f6e7613f96e82a3441` | El PR de cierre de F0 registra 210 paquetes en un clon limpio, lint/build, Vite con render de React en Firefox headless, backend **3/3**, health y 404, puerto predeterminado, puerto alternativo por variable y por `.env`, y código `1` para puerto inválido. También registra comprobación de guías, `git diff --check` y un escaneo por patrones del diff sin coincidencias. [PR #13](https://github.com/maycol18ap/Pachamole/pull/13). |
 | `6dfd9d953c025c413604c5ad793347abb3b8982a` | Verificación local previa al merge de F1-02. Pasaron instalación con lockfile congelado, generación del cliente, migración sobre PostgreSQL `17.12` vacío, estado al día, suite de backend **5/5**, 14 casos de rechazo y conexión inválida con mensaje genérico. La batería se repitió sobre `5603ed7`. [Commit del #15](https://github.com/maycol18ap/Pachamole/commit/6dfd9d953c025c413604c5ad793347abb3b8982a) y [PR #19](https://github.com/maycol18ap/Pachamole/pull/19). |
 
-## Siguiente trabajo por área
+### Trabajo previsto por área al 27 de noviembre
 
 | Área | Siguiente Issue y dependencia |
 | --- | --- |
