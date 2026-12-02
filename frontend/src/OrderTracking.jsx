@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { formatPrice } from './cart.js'
-import { fetchTrackedOrder } from './services/orders.js'
+import { fetchTrackedOrder, uploadOrderReceipt } from './services/orders.js'
 
 const orderLabels = new Map([
   ['pending', 'Registrado'],
@@ -20,10 +20,26 @@ const paymentLabels = new Map([
   ['refund_pending', 'Reembolso pendiente'],
 ])
 
+const maxReceiptSize = 5 * 1024 * 1024
+
+function receiptFileError(file) {
+  if (!file) return ''
+  const supportedType = file.type
+    ? ['image/jpeg', 'image/png'].includes(file.type)
+    : /\.(jpe?g|png)$/i.test(file.name)
+  if (!supportedType || file.size === 0) return 'Selecciona una imagen JPG o PNG válida.'
+  if (file.size > maxReceiptSize) return 'El comprobante supera los 5 MiB.'
+  return ''
+}
+
 function OrderTracking({ token }) {
   const [result, setResult] = useState(null)
   const [attempt, setAttempt] = useState(0)
   const [copyMessage, setCopyMessage] = useState('')
+  const [receiptFile, setReceiptFile] = useState(null)
+  const [sendingReceipt, setSendingReceipt] = useState(false)
+  const [receiptFeedback, setReceiptFeedback] = useState(null)
+  const receiptRequest = useRef(null)
 
   useEffect(() => {
     const controller = new AbortController()
@@ -40,7 +56,10 @@ function OrderTracking({ token }) {
       }
     })
 
-    return () => controller.abort()
+    return () => {
+      controller.abort()
+      receiptRequest.current?.abort()
+    }
   }, [token, attempt])
 
   function retry() {
@@ -58,6 +77,46 @@ function OrderTracking({ token }) {
   }
 
   const order = result?.order
+  const acceptsReceipt = order?.orderStatus === 'pending' && ['pending', 'under_review'].includes(order.paymentStatus)
+  const fileError = receiptFileError(receiptFile)
+
+  async function submitReceipt(event) {
+    event.preventDefault()
+    if (!acceptsReceipt || !receiptFile || fileError || receiptRequest.current) return
+
+    const form = event.currentTarget
+    const controller = new AbortController()
+    const { signal } = controller
+    receiptRequest.current = controller
+    setSendingReceipt(true)
+    setReceiptFeedback(null)
+
+    try {
+      const statuses = await uploadOrderReceipt(token, receiptFile, signal)
+      if (signal.aborted) return
+      setResult({ order: { ...order, ...statuses } })
+      form.reset()
+      setReceiptFile(null)
+      setReceiptFeedback({ message: 'Comprobante recibido. Pago en revisión' })
+    } catch (error) {
+      if (signal.aborted) return
+      let message = error.message
+      if (error.status === 409) {
+        try {
+          const current = await fetchTrackedOrder(token, signal)
+          if (signal.aborted) return
+          setResult({ order: current })
+        } catch (refreshError) {
+          if (signal.aborted) return
+          message = `${message} ${refreshError.message}`
+        }
+      }
+      setReceiptFeedback({ message, isError: true })
+    } finally {
+      receiptRequest.current = null
+      if (!signal.aborted) setSendingReceipt(false)
+    }
+  }
 
   return (
     <div className="order-review">
@@ -83,15 +142,45 @@ function OrderTracking({ token }) {
             <dd>{paymentLabels.get(order.paymentStatus) ?? 'Estado no disponible'}</dd>
           </dl>
           <p className="checkout-notice">QR de pago pendiente</p>
-          <p>El envío cuesta aprox. Bs 5–10. Se coordina y se paga por separado.</p>
-          <div>
-            <p>Guarda este enlace privado para consultar tu pedido más adelante.</p>
-            <div className="checkout-actions">
-              <button type="button" onClick={copyLink}>Copiar enlace privado</button>
-              <p role="status">{copyMessage}</p>
-            </div>
-          </div>
+          <p>El QR cubre solo los productos. El envío cuesta aprox. Bs 5–10, se coordina y se paga por separado.</p>
+          {acceptsReceipt && (
+            <form className="checkout-form" onSubmit={submitReceipt}>
+              <div className="checkout-field">
+                <label htmlFor="order-receipt">Comprobante de pago</label>
+                <input
+                  id="order-receipt"
+                  type="file"
+                  accept=".jpg,.jpeg,.png,image/jpeg,image/png"
+                  disabled={sendingReceipt}
+                  aria-invalid={Boolean(fileError)}
+                  aria-describedby={fileError ? 'order-receipt-help order-receipt-error' : 'order-receipt-help'}
+                  onChange={(event) => {
+                    setReceiptFile(event.target.files[0] ?? null)
+                    setReceiptFeedback(null)
+                  }}
+                />
+                <small id="order-receipt-help">Una imagen JPG o PNG de hasta 5 MiB.</small>
+                {fileError && <p id="order-receipt-error" role="alert">{fileError}</p>}
+              </div>
+              <div className="checkout-actions">
+                <button type="submit" disabled={sendingReceipt || !receiptFile || Boolean(fileError)}>
+                  {receiptFeedback?.isError ? 'Reintentar envío' : 'Enviar comprobante'}
+                </button>
+                {sendingReceipt && <span role="status">Enviando comprobante…</span>}
+              </div>
+            </form>
+          )}
         </>
+      )}
+      {receiptFeedback && <p role={receiptFeedback.isError ? 'alert' : 'status'}>{receiptFeedback.message}</p>}
+      {order && (
+        <div>
+          <p>Guarda este enlace privado para consultar tu pedido más adelante.</p>
+          <div className="checkout-actions">
+            <button type="button" onClick={copyLink}>Copiar enlace privado</button>
+            <p role="status">{copyMessage}</p>
+          </div>
+        </div>
       )}
     </div>
   )

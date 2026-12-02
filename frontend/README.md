@@ -36,6 +36,16 @@ Tras el `201`, se vacía el carrito y se abre `#/pedido/<token>`. El seguimiento
 
 Al preparar evidencia de prueba, omite el enlace privado, el token y las capturas donde aparezcan.
 
+### Carga del comprobante
+
+Abre el seguimiento de un pedido de prueba registrado con pago pendiente. Usa una imagen ficticia JPG o PNG de hasta 5 MiB y comprueba que el QR indica el pago de productos y el envío se paga por separado.
+
+1. Selecciona un archivo de otro formato o de más de 5 MiB. Aparece un error al seleccionarlo y el botón queda deshabilitado. Si una imagen aparenta ser JPG o PNG pero el contenido es inválido, Express devuelve el error y el formulario conserva el archivo.
+2. Selecciona una imagen válida y pulsa «Enviar comprobante» dos veces seguidas. En la pestaña Red comprueba un solo POST y una respuesta `201`. El total de comida se conserva y aparece «Comprobante recibido. Pago en revisión».
+3. Recarga la página. El GET de seguimiento vuelve a mostrar «Pago en revisión» y el formulario sigue disponible mientras el pedido esté registrado.
+4. Para probar un fallo de red, bloquea el POST después de cargar el seguimiento. Comprueba el aviso de recepción sin confirmar. Restablece la conexión y verifica que no salga otro POST hasta pulsar «Reintentar envío» con el archivo seleccionado.
+5. Con el formulario abierto, cancela el pedido ficticio desde administración o prepara ese cambio en la base local descartable. Intenta subir la imagen. Tras el `409`, debe salir un GET que muestre «Cancelado» y desaparezca el formulario.
+
 ## Comandos del frontend
 
 ```bash
