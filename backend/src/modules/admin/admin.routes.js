@@ -4,6 +4,7 @@ import { handleApiNotFound, ValidationError } from "../../middleware/api-errors.
 import { isObject } from "../../middleware/validation.js";
 import { isAdminPassword, normalizeAdminUsername, verifyAdminPassword } from "./admin-credentials.js";
 import { requireAdminOrigin, validateAdminOrigin } from "./admin-origin.js";
+import { createAdminOrdersRouter } from "./admin-orders.routes.js";
 import { limitAdminRequests } from "./admin-rate-limit.js";
 import { issueAdminSession, requireAdminSession, revokeAdminSession } from "./admin-session.js";
 
@@ -59,6 +60,8 @@ export function createAdminRouter(db, parseJson, { origin, protectedRoutes } = {
       return res.json({ authenticated: true });
     },
   );
+
+  router.use("/orders", requireSession, createAdminOrdersRouter(db));
 
   router.post("/logout",
     requireSession,

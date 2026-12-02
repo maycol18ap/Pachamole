@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { mkdir, open, unlink } from "node:fs/promises";
+import { mkdir, open, readFile, unlink } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import multer from "multer";
@@ -10,6 +10,7 @@ const maxSize = 5 * 1024 * 1024;
 const pngSignature = Buffer.from("89504e470d0a1a0a", "hex");
 const jpegSignature = Buffer.from("ffd8ff", "hex");
 const defaultDirectory = fileURLToPath(new URL("../../../.private/receipts/", import.meta.url));
+const storageDirectory = () => process.env.RECEIPT_STORAGE_DIR || defaultDirectory;
 const parseReceipt = multer({
   storage: multer.memoryStorage(),
   // Multer signals the limit when it is reached, so allow one extra byte.
@@ -26,6 +27,19 @@ function conflict(res) {
 
 function acceptsReceipt(orderStatus, paymentStatus) {
   return orderStatus === "pending" && ["pending", "under_review"].includes(paymentStatus);
+}
+
+export async function loadReceiptFile(storageKey) {
+  // The upload stores a generated UUID as the filename.
+  if (!/^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/.test(storageKey) || storageKey.length !== 36) {
+    return null;
+  }
+  try {
+    return await readFile(join(storageDirectory(), storageKey));
+  } catch (error) {
+    if (["ENOENT", "ENOTDIR", "EISDIR"].includes(error.code)) return null;
+    throw error;
+  }
 }
 
 export function readReceipt(req, res, next) {
@@ -70,7 +84,7 @@ export async function saveReceipt(db, req, res) {
     return fail(res, 415, "UNSUPPORTED_MEDIA_TYPE", "El comprobante debe ser una imagen JPG o PNG válida.");
   }
 
-  const directory = process.env.RECEIPT_STORAGE_DIR || defaultDirectory;
+  const directory = storageDirectory();
   const storageKey = randomUUID();
   const path = join(directory, storageKey);
   await mkdir(directory, { recursive: true, mode: 0o700 });
