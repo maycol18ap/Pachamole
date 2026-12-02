@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { randomBytes } from 'node:crypto'
 import { test } from 'node:test'
-import { fetchTrackedOrder } from '../src/services/orders.js'
+import { fetchTrackedOrder, uploadOrderReceipt } from '../src/services/orders.js'
 
 const order = {
   publicId: 'PM-DEMO-001',
@@ -45,4 +45,51 @@ test('devuelve un error local si falla la conexión o la respuesta no trae el to
 
   request.mock.mockImplementation(async () => Response.json({ ...order, foodTotalMinor: '3350' }))
   await assert.rejects(fetchTrackedOrder(token), error)
+})
+
+test('envía el comprobante como multipart y devuelve los estados del 201', async (context) => {
+  const token = randomBytes(32).toString('base64url')
+  const signal = new AbortController().signal
+  const file = new File([new Uint8Array([0xff, 0xd8, 0xff])], 'ficticio.jpg', { type: 'image/jpeg' })
+  const statuses = { orderStatus: 'pending', paymentStatus: 'under_review' }
+  const request = context.mock.method(globalThis, 'fetch', async () => Response.json({
+    publicId: order.publicId, ...statuses,
+  }, { status: 201 }))
+
+  assert.deepEqual(await uploadOrderReceipt(token, file, signal), statuses)
+  assert.equal(request.mock.callCount(), 1)
+  const [url, options] = request.mock.calls[0].arguments
+  assert.ok(url === `http://localhost:3000/api/orders/track/${token}/receipt`, 'Debe subir por el token recibido')
+  assert.equal(options.method, 'POST')
+  assert.deepEqual(options.headers, { Accept: 'application/json' })
+  assert.equal(options.signal, signal)
+  assert.ok(options.body instanceof FormData)
+  assert.deepEqual([...options.body], [['receipt', file]])
+})
+
+test('conserva el código del conflicto y el mensaje de validación de Express', async (context) => {
+  const token = randomBytes(32).toString('base64url')
+  const file = new File(['contenido inválido'], 'ficticio.png', { type: 'image/png' })
+  const request = context.mock.method(globalThis, 'fetch', async () => new Response(null, { status: 409 }))
+  await assert.rejects(uploadOrderReceipt(token, file), { status: 409 })
+
+  const message = 'El comprobante debe ser una imagen JPG o PNG válida.'
+  request.mock.mockImplementation(async () => Response.json({ error: { message } }, { status: 415 }))
+  await assert.rejects(uploadOrderReceipt(token, file), { status: 415, message })
+  assert.equal(request.mock.callCount(), 2)
+})
+
+test('una subida sin confirmación no se reenvía automáticamente', async (context) => {
+  const token = randomBytes(32).toString('base64url')
+  const file = new File(['comprobante ficticio'], 'ficticio.png', { type: 'image/png' })
+  const request = context.mock.method(globalThis, 'fetch', async () => {
+    throw new TypeError('Failed to fetch')
+  })
+
+  const message = /No pudimos confirmar si se recibió el comprobante/
+  await assert.rejects(uploadOrderReceipt(token, file), message)
+  assert.equal(request.mock.callCount(), 1)
+  request.mock.mockImplementation(async () => new Response(null, { status: 201 }))
+  await assert.rejects(uploadOrderReceipt(token, file), message)
+  assert.equal(request.mock.callCount(), 2)
 })

@@ -3,6 +3,8 @@ import { apiBaseUrl, fetchApiJson, publicErrorMessage } from './api.js'
 const fallbackMessage = 'No pudimos confirmar el registro del pedido.'
 const rejectedStatuses = new Set([400, 409, 413, 415, 422])
 const trackingError = 'No pudimos consultar el pedido. Comprueba tu conexión e inténtalo de nuevo.'
+const receiptError = 'No pudimos enviar el comprobante. Inténtalo de nuevo.'
+const unconfirmedReceipt = 'No pudimos confirmar si se recibió el comprobante. Si lo envías otra vez, podrías adjuntarlo dos veces.'
 
 export async function fetchTrackedOrder(token, signal) {
   if (typeof token !== 'string' || !/^[A-Za-z0-9_-]+$/.test(token)) return null
@@ -23,6 +25,36 @@ export async function fetchTrackedOrder(token, signal) {
   }
 
   return { publicId, orderStatus, paymentStatus, foodTotalMinor }
+}
+
+export async function uploadOrderReceipt(token, file, signal) {
+  const formData = new FormData()
+  formData.append('receipt', file)
+
+  let response
+  try {
+    response = await fetch(`${apiBaseUrl}/api/orders/track/${encodeURIComponent(token)}/receipt`, {
+      method: 'POST',
+      headers: { Accept: 'application/json' },
+      body: formData,
+      signal,
+    })
+  } catch {
+    throw new Error(unconfirmedReceipt)
+  }
+
+  const data = await response.json().catch(() => null)
+  if (response.status === 201 && data?.orderStatus === 'pending' && data?.paymentStatus === 'under_review') {
+    const { orderStatus, paymentStatus } = data
+    return { orderStatus, paymentStatus }
+  }
+
+  const message = response.ok || response.status >= 500
+    ? unconfirmedReceipt
+    : publicErrorMessage(data, receiptError)
+  const error = new Error(message)
+  error.status = response.status
+  throw error
 }
 
 function isValidReceipt(body) {
