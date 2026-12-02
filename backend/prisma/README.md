@@ -51,6 +51,8 @@ PACHAMOLE_SEED_TEST_DATABASE_URL="$DATABASE_URL" pnpm --dir backend test
 
 Aplica la migración a una base local descartable llamada `pachamole_test_orders` y define `PACHAMOLE_ORDERS_TEST_DATABASE_URL` con su URL y `schema=pachamole`. La suite crea pedidos y productos ficticios en esa base. Desde la raíz, ejecuta `pnpm --dir backend exec node --test test/orders.test.js`.
 
+Con la misma variable, ejecuta `pnpm --dir backend exec node --test test/receipts.test.js` para comprobar la asociación y auditoría del comprobante y el conflicto con una verificación concurrente. La prueba usa pedidos y un administrador ficticios, conserva sus filas en la base descartable y elimina los archivos temporales.
+
 ## Autenticación administrativa
 
 Configura `ADMIN_ORIGIN` como el origen completo del panel, sin ruta ni barra final. Usa HTTPS en el despliegue y mantén el panel y su API en el mismo sitio para que funcione `SameSite=Lax`. Para desarrollo local, usa por ejemplo `http://localhost:5173` y abre la API con el mismo nombre de host. Si el panel y la API tienen puertos distintos, usa `credentials: "include"` en `fetch`. Si falta `ADMIN_ORIGIN`, las solicitudes administrativas que cambian estado devuelven `403`.
