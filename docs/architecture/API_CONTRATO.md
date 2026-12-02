@@ -166,7 +166,7 @@ El token mostrado es ficticio. La operación guarda pedido, ítems, pago inicial
 
 ## GET /api/orders/track/:token
 
-**Implementado en F3-05 (#31).** Acceso mediante token opaco privado. Entrada solo en el path, con 32 bytes generados por azar criptográfico y codificados en base64url sin relleno. Express busca por el hash SHA-256 del token. El ID público sirve para coordinación. El token se excluye de registros, trazas y texto de WhatsApp. Las respuestas de seguimiento llevan `Cache-Control: no-store`. La subida de comprobante sigue prevista en F4-02.
+**Implementado en F3-05 (#31).** Acceso mediante token opaco privado. Entrada solo en el path, con 32 bytes generados por azar criptográfico y codificados en base64url sin relleno. Express busca por el hash SHA-256 del token. El ID público sirve para coordinación. El token se excluye de registros, trazas y texto de WhatsApp. Las respuestas de seguimiento llevan `Cache-Control: no-store`.
 
 El seguimiento admite 120 consultas por minuto por IP en cada proceso. Al superar el límite devuelve `429 RATE_LIMITED` y `Retry-After`. Al desplegar, configura los registros del proxy para omitir o redactar el token de la ruta.
 
@@ -180,9 +180,21 @@ Desde F3-06 (#32), React abre `#/pedido/<token>` con el token del `201`. Al entr
 
 ## POST /api/orders/track/:token/receipt
 
-**Previsto en F4-02.** Acceso por el mismo token privado, con límite de frecuencia. Entrada `multipart/form-data` con un archivo en `receipt`. Se proponen JPG y PNG con un máximo de 5 MiB. Express verifica contenido real, tamaño y estado del pedido y guarda el archivo en privado con un nombre aleatorio. Devuelve `404` genérico por token inválido o desconocido, `409` si el estado impide adjuntar, `422` si falta el archivo, `415` por tipo inválido y `413` si supera el límite de adjuntos.
+**Implementado en F4-02 (#43).** Acceso por el mismo token privado. Límite de 10 solicitudes por minuto por IP y por proceso. Al superarlo devuelve `429 RATE_LIMITED` con `Retry-After`.
 
-**Respuesta.** `201 Created`, por ejemplo, `{"publicId":"PM-DEMO-001","orderStatus":"pending","paymentStatus":"under_review"}`. La primera subida válida mueve el pago de `pending` a `under_review`. Una nueva subida admitida durante la revisión conserva ese estado. El comprobante queda disponible para revisión bancaria por administración.
+**Entrada.** `multipart/form-data` con exactamente un archivo en `receipt`. Se aceptan JPG y PNG de hasta 5 MiB (5 242 880 bytes) y 16 millones de píxeles. Express decodifica la imagen y determina el formato a partir del contenido. El pedido debe estar en `pending` y el pago en `pending` o `under_review`.
+
+| HTTP | Código | Cuándo aplica |
+| --- | --- | --- |
+| `404` | `NOT_FOUND` | Token inválido o desconocido. |
+| `409` | `CONFLICT` | El estado impide adjuntar o cambió durante la operación. Si la verificación del pago o la cancelación del pedido se confirma primero, la subida conserva ese estado y no deja archivo, registro de comprobante ni evento `receipt_uploaded`. |
+| `413` | `PAYLOAD_TOO_LARGE` | El archivo supera 5 MiB. |
+| `415` | `UNSUPPORTED_MEDIA_TYPE` | El cuerpo no es multipart o el contenido no es un JPG o PNG válido dentro del límite de píxeles. |
+| `422` | `VALIDATION_ERROR` | Falta el archivo o el formulario multipart incumple el contrato. |
+
+**Respuesta.** `201 Created` con `Cache-Control: no-store` y un cuerpo como `{"publicId":"PM-DEMO-001","orderStatus":"pending","paymentStatus":"under_review"}`. La primera subida válida cambia el pago a `under_review`. Una subida posterior admitida conserva ese estado y crea otro adjunto. Express guarda los metadatos, la asociación al pago y la auditoría en una transacción. La verificación bancaria corresponde a administración.
+
+**Almacenamiento local.** Por defecto, Express escribe en `backend/.private/receipts`, ignorado por Git. Para cambiarlo, define `RECEIPT_STORAGE_DIR` en `backend/.env` o en el entorno del proceso. Usa una ruta absoluta fuera de cualquier raíz web y restringe el acceso al usuario del servicio mediante permisos del sistema (ACL en Windows). Express genera un nombre aleatorio, guarda la clave en `Receipt` y excluye esa clave de las respuestas públicas. El directorio carece de montaje estático y el endpoint solo admite subida. Las pruebas usan un directorio temporal y se ejecutan con `pnpm --dir backend test`.
 
 ## Estados independientes
 
