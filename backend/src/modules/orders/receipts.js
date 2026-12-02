@@ -10,6 +10,10 @@ const maxSize = 5 * 1024 * 1024;
 const pngSignature = Buffer.from("89504e470d0a1a0a", "hex");
 const jpegSignature = Buffer.from("ffd8ff", "hex");
 const defaultDirectory = fileURLToPath(new URL("../../../.private/receipts/", import.meta.url));
+export function receiptStorageDirectory() {
+  return process.env.RECEIPT_STORAGE_DIR || defaultDirectory;
+}
+
 const parseReceipt = multer({
   storage: multer.memoryStorage(),
   // Multer signals the limit when it is reached, so allow one extra byte.
@@ -70,7 +74,7 @@ export async function saveReceipt(db, req, res) {
     return fail(res, 415, "UNSUPPORTED_MEDIA_TYPE", "El comprobante debe ser una imagen JPG o PNG válida.");
   }
 
-  const directory = process.env.RECEIPT_STORAGE_DIR || defaultDirectory;
+  const directory = receiptStorageDirectory();
   const storageKey = randomUUID();
   const path = join(directory, storageKey);
   await mkdir(directory, { recursive: true, mode: 0o700 });

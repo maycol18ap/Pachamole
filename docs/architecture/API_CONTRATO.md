@@ -224,9 +224,9 @@ Login admite 30 solicitudes por IP con origen permitido y 5 intentos con campos 
 
 ### GET /api/admin/orders
 
-**Previsto en F4-04.** Acceso admin con permiso de lectura. Entrada sin cuerpo. Query opcional `view=active\|history` (por defecto `active`), `orderStatus`, `paymentStatus`, `limit` y `offset` con los límites del catálogo. La cola excluye `cancelled` y `delivered`. La vista histórica incluye ambos. Filtros inválidos devuelven `422`.
+**Implementado en F4-04 (#45).** Acceso con sesión administrativa vigente. Entrada sin cuerpo. Query opcional `view=active\|history` (por defecto `active`), `orderStatus`, `paymentStatus`, `limit` y `offset` con los límites del catálogo. La cola excluye `cancelled` y `delivered`. El historial incluye todos los estados. Los filtros se combinan con la vista. Los pedidos se ordenan del más reciente al más antiguo por fecha de registro e ID descendentes. Filtros inválidos devuelven `422 VALIDATION_ERROR`. Una sesión ausente o inválida devuelve `401 ADMIN_SESSION_REQUIRED`.
 
-**Respuesta.** `200 OK` con `orders` y `nextOffset`. Ejemplo de contrato con la información mínima para coordinar y revisar comprobantes. La lista de adjuntos contiene metadatos e ID, y el contenido se consulta por separado.
+**Respuesta.** `200 OK` con `orders` y `nextOffset` (`offset + limit` si hay otra página, `null` al final). Los ítems usan el nombre y el precio guardados al registrar el pedido. La lista de adjuntos incluye únicamente el ID, el tipo y el tamaño de cada comprobante. En un pedido sin registro de pago, `paymentStatus` es `null` y `receipts` es `[]`.
 
 ```json
 {
@@ -252,7 +252,9 @@ Login admite 30 solicitudes por IP con origen permitido y 5 intentos con campos 
 
 ### GET /api/admin/orders/:id/receipts/:receiptId
 
-**Ruta propuesta para F4-04.** Acceso admin con permiso de ver comprobantes. Entrada con ambos UUID en el path, sin cuerpo. Express comprueba que el comprobante pertenece al pedido. Respuesta `200 OK` con el archivo privado (por ejemplo, `Content-Type: image/png` y `Cache-Control: no-store`). Devuelve `404` si el recurso no existe para ese pedido.
+**Implementado en F4-04 (#45).** Acceso con sesión administrativa vigente. Entrada con ambos UUID en el path, sin cuerpo. Express busca el comprobante por su ID y el ID de su pedido antes de leerlo del directorio privado configurado por `RECEIPT_STORAGE_DIR`. Responde `200 OK` con el archivo, `Content-Type: image/png` o `image/jpeg`, `Cache-Control: no-store` y `X-Content-Type-Options: nosniff`. Una sesión ausente o inválida devuelve `401`. Un comprobante inexistente, asociado a otro pedido o cuyo archivo falta devuelve `404`.
+
+Para ejecutar la integración, configura `PACHAMOLE_ADMIN_TEST_DATABASE_URL` con una base local descartable y migrada, como `pachamole_test_admin_queue`, y ejecuta `pnpm --dir backend exec node --test test/admin-orders.test.js`. [Configuración de PostgreSQL local](../../backend/prisma/README.md#autenticación-administrativa).
 
 ### Operaciones de escritura
 

@@ -2,6 +2,7 @@ import cors from "cors";
 import { Router } from "express";
 import { handleApiNotFound, ValidationError } from "../../middleware/api-errors.js";
 import { isObject } from "../../middleware/validation.js";
+import { createAdminOrdersRouter } from "./admin-orders.routes.js";
 import { isAdminPassword, normalizeAdminUsername, verifyAdminPassword } from "./admin-credentials.js";
 import { requireAdminOrigin, validateAdminOrigin } from "./admin-origin.js";
 import { limitAdminRequests } from "./admin-rate-limit.js";
@@ -66,6 +67,7 @@ export function createAdminRouter(db, parseJson, { origin, protectedRoutes } = {
     (req, res) => revokeAdminSession(db, req, res, allowedOrigin),
   );
 
+  router.use("/orders", requireSession, createAdminOrdersRouter(db));
   if (protectedRoutes) router.use(requireSession, parseJson, protectedRoutes);
   router.use(handleApiNotFound);
   return router;
