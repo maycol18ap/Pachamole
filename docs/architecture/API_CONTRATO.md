@@ -1,6 +1,6 @@
 # Contrato API v1 — para revisión humana
 
-La versión identifica el documento. Las rutas conservan el prefijo `/api`. Express sirve `GET /api/health`, `GET /api/products`, `GET /api/universities`, `POST /api/orders`, `GET /api/orders/track/:token`, `POST /api/admin/login` y `POST /api/admin/logout`, con el manejo de errores de #17. Cada sección indica el estado de su ruta. Todos los importes con sufijo `Minor` se expresan como enteros en centavos de boliviano. [#18 / F1-05](https://github.com/maycol18ap/Pachamole/issues/18).
+La versión identifica el documento. Las rutas conservan el prefijo `/api` y usan el manejo de errores de #17. Cada sección indica el estado de su ruta. Todos los importes con sufijo `Minor` se expresan como enteros en centavos de boliviano. [#18 / F1-05](https://github.com/maycol18ap/Pachamole/issues/18).
 
 ## GET /api/products
 
@@ -251,8 +251,29 @@ Cada ruta recibe JSON. El error `422` identifica campos inválidos. Las rutas co
 | `PATCH /api/admin/orders/:id/payment` · F4-05 | Admin con permiso de verificación bancaria. Ejemplo `{"paymentStatus":"verified","creditedAmountMinor":2800,"bankReference":"DEMO-ABONO-001"}`. Para `issue` o reabrir en `under_review`, enviar el estado y `reason`. Para `refund_pending` por abono posterior en un pedido cancelado, enviar el estado, monto, motivo y referencia si está disponible. | `200`, p. ej. `{"publicId":"PM-DEMO-001","orderStatus":"pending","paymentStatus":"verified"}`. La verificación exige un abono real identificable, por el importe exacto de comida y sin asignación previa. La referencia se envía cuando existe. Una confirmación repetida conserva la verificación y el evento originales. |
 | `PATCH /api/admin/orders/:id/status` · F4-06 (cancelación) y F5-01 (cocina y despacho) | Admin con permiso de operación. Ejemplo `{"orderStatus":"preparing"}`. Para cancelar, `{"orderStatus":"cancelled","reason":"Incidencia de operación"}`. | `200`, p. ej. `{"publicId":"PM-DEMO-001","orderStatus":"preparing","paymentStatus":"verified"}`. Se devuelve `409` al intentar preparar con pago `under_review` y se conservan ambos estados. El despacho a `on_the_way` requiere método de entrega. Una cancelación con pago verificado devuelve `orderStatus: "cancelled"` y `paymentStatus: "refund_pending"`. |
 | `PATCH /api/admin/orders/:id/delivery` · F5-03 | Admin con permiso de coordinación. JSON `{"method":"external"}` o `{"method":"walking"}`. Campo opcional `coordinationNotes` de hasta 500 caracteres para notas operativas sin datos sensibles, cuya persistencia se implementará en F5-03. | `200`, p. ej. `{"publicId":"PM-DEMO-001","method":"external","coordinationNotes":null}`. La respuesta devuelve las notas persistidas o `null`. Elegir el método conserva el estado del pedido. La coordinación es manual. |
-| `POST /api/admin/products` · F4-07 | Admin con permiso de catálogo. JSON `{"name":"Producto demo","categorySlug":"snacks","priceMinor":1400,"active":true,"available":true}`. La categoría debe existir y el precio es entero no negativo. | `201`, p. ej. `{"productId":"86550c8f-20c6-4ce3-83f2-c5c21c5d374a","name":"Producto demo","categorySlug":"snacks","priceMinor":1400,"active":true,"available":true}`. Express asigna el UUID. |
-| `PATCH /api/admin/products` · F4-07 | Admin con permiso de catálogo. Entrada con `productId` UUID y al menos un campo editable del alta. Ejemplo `{"productId":"8507c03c-a41e-4451-b32a-21821d56b728","available":false}`. Para retirar del catálogo, actualizar `active` a `false`. | `200` con el mismo objeto del alta y los valores actualizados. Ejemplo `{"productId":"8507c03c-a41e-4451-b32a-21821d56b728","name":"El Originario","categorySlug":"snacks","priceMinor":1400,"active":true,"available":false}`. |
+
+## POST y PATCH /api/admin/products
+
+**Implementado en F4-07 (#48).** Las dos escrituras requieren un origen permitido y una sesión vigente de un administrador activo. Una escritura exitosa registra actividad en la sesión.
+
+**Alta.** `POST` exige los cinco campos del ejemplo. Devuelve `201 Created` con los valores guardados y el `productId` (UUID asignado por Express).
+
+```json
+{"name":"Producto demo","categorySlug":"snacks","priceMinor":1400,"active":true,"available":true}
+```
+
+**Edición.** `PATCH` exige `productId` (UUID) y al menos uno de los campos del alta. Conserva los campos omitidos y devuelve `200 OK` con el mismo formato del alta. Por ejemplo, `{"productId":"8507c03c-a41e-4451-b32a-21821d56b728","available":false}` marca el producto como agotado. El catálogo público sigue mostrando los productos activos agotados. `active: false` retira el producto del catálogo público con independencia de su disponibilidad.
+
+El nombre debe contener texto, admite hasta 100 caracteres y se guarda sin espacios en los extremos. `categorySlug` debe corresponder al slug exacto de una categoría existente y admite hasta 100 caracteres. `priceMinor` acepta enteros de 0 a 2 147 483 647 en centavos de boliviano. `active` y `available` son booleanos JSON.
+
+| HTTP | Código | Cuándo aplica |
+| --- | --- | --- |
+| `401` | `ADMIN_SESSION_REQUIRED` | Falta una sesión administrativa válida. |
+| `403` | `ADMIN_ORIGIN_FORBIDDEN` | El origen está ausente o no está autorizado. |
+| `404` | `NOT_FOUND` | El UUID válido de una edición no corresponde a un producto. |
+| `422` | `VALIDATION_ERROR` | El cuerpo incumple el contrato, incluye campos desconocidos o indica una categoría inexistente. |
+
+Para ejecutar la integración, configura `PACHAMOLE_ADMIN_TEST_DATABASE_URL` con una base local descartable y migrada, como `pachamole_test_admin_products`, y ejecuta `pnpm --dir backend exec node --test test/admin-products.test.js`. [Configuración de PostgreSQL local](../../backend/prisma/README.md#autenticación-administrativa).
 
 ## GET /api/slots?date=YYYY-MM-DD
 

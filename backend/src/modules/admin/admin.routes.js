@@ -5,6 +5,7 @@ import { isObject } from "../../middleware/validation.js";
 import { isAdminPassword, normalizeAdminUsername, verifyAdminPassword } from "./admin-credentials.js";
 import { requireAdminOrigin, validateAdminOrigin } from "./admin-origin.js";
 import { limitAdminRequests } from "./admin-rate-limit.js";
+import { createAdminProductsRouter } from "./admin-products.routes.js";
 import { issueAdminSession, requireAdminSession, revokeAdminSession } from "./admin-session.js";
 
 function validateLogin(req, _res, next) {
@@ -66,6 +67,7 @@ export function createAdminRouter(db, parseJson, { origin, protectedRoutes } = {
     (req, res) => revokeAdminSession(db, req, res, allowedOrigin),
   );
 
+  router.use("/products", requireSession, parseJson, createAdminProductsRouter(db));
   if (protectedRoutes) router.use(requireSession, parseJson, protectedRoutes);
   router.use(handleApiNotFound);
   return router;
