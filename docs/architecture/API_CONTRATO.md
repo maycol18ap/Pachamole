@@ -1,6 +1,6 @@
 # Contrato API v1 — para revisión humana
 
-La versión identifica el documento. Las rutas conservan el prefijo `/api`. Express sirve `GET /api/health`, `GET /api/products`, `GET /api/universities`, `POST /api/orders`, `GET /api/orders/track/:token`, `POST /api/admin/login` y `POST /api/admin/logout`, con el manejo de errores de #17. Cada sección indica el estado de su ruta. Todos los importes con sufijo `Minor` se expresan como enteros en centavos de boliviano. [#18 / F1-05](https://github.com/maycol18ap/Pachamole/issues/18).
+La versión identifica el documento. Las rutas conservan el prefijo `/api` y usan el manejo de errores de #17. Cada sección indica el estado de su ruta. Todos los importes con sufijo `Minor` se expresan como enteros en centavos de boliviano. [#18 / F1-05](https://github.com/maycol18ap/Pachamole/issues/18).
 
 ## GET /api/products
 
@@ -211,7 +211,7 @@ Confirmar el abono en banca cambia el pago. Pasar a `scheduled` o `preparing` ex
 
 Login, logout y solicitudes administrativas que cambian estado exigen un encabezado `Origin` que coincida exactamente con `ADMIN_ORIGIN` (esquema, host y puerto). Si falta, difiere o no hay origen configurado, devuelven `403 ADMIN_ORIGIN_FORBIDDEN`. CORS permite credenciales para el origen configurado. En llamadas desde otro origen del mismo sitio, el navegador debe usar `credentials: "include"`.
 
-En las rutas previstas de pedidos admin, `:id` es el UUID interno que entregará la cola. Los cambios de pago y pedido se auditarán con actor, fecha y motivo cuando corresponda.
+En las rutas de pedidos admin, `:id` es el UUID interno que entrega la cola. Los futuros cambios de pago y pedido se auditarán con actor, fecha y motivo cuando corresponda.
 
 ### POST /api/admin/login y POST /api/admin/logout
 
@@ -224,9 +224,14 @@ Login admite 30 solicitudes por IP con origen permitido y 5 intentos con campos 
 
 ### GET /api/admin/orders
 
-**Previsto en F4-04.** Acceso admin con permiso de lectura. Entrada sin cuerpo. Query opcional `view=active\|history` (por defecto `active`), `orderStatus`, `paymentStatus`, `limit` y `offset` con los límites del catálogo. La cola excluye `cancelled` y `delivered`. La vista histórica incluye ambos. Filtros inválidos devuelven `422`.
+**Implementado en F4-04 (#45).** Requiere sesión administrativa vigente. Entrada sin cuerpo. La query admite `view=active|history` (por defecto `active`), `orderStatus` y `paymentStatus` con los valores de la tabla de estados, `limit` de 1 a 100 (por defecto 50) y `offset` de 0 a `Number.MAX_SAFE_INTEGER` (por defecto 0). Cada parámetro admite un solo valor. Los estados se combinan con la vista. Parámetros inválidos devuelven `422 VALIDATION_ERROR`.
 
-**Respuesta.** `200 OK` con `orders` y `nextOffset`. Ejemplo de contrato con la información mínima para coordinar y revisar comprobantes. La lista de adjuntos contiene metadatos e ID, y el contenido se consulta por separado.
+- `active` lista los pedidos en `pending`, `scheduled`, `preparing`, `ready` y `on_the_way` por `requestedFor` ascendente, luego por fecha de registro ascendente y UUID ascendente.
+- `history` lista los pedidos en `delivered` o `cancelled`. Ubica primero los pagos `issue` y `refund_pending` como un grupo, antes de aplicar la paginación. Dentro de cada grupo ordena por fecha de registro descendente y UUID ascendente.
+
+La respuesta `200 OK` contiene `orders`, `nextOffset` y `attentionCount`. `nextOffset` es `offset + limit` si existe otra página y `null` al final. `attentionCount` cuenta todos los pedidos con pago en `issue` o `refund_pending`, también si la vista, los filtros o el desplazamiento dejan la página vacía. Los adjuntos se ordenan por fecha de subida descendente y UUID ascendente. `notes` puede ser `null`. Si un pedido carece de registro de pago, `paymentStatus` es `null` y `receipts` es una lista vacía.
+
+El panel en `#/admin/pedidos` envía las solicitudes con `credentials: "include"`. Permite elegir vista, filtrar por ambos estados, paginar y abrir el adjunto más reciente. El aviso global ofrece accesos a reembolsos en historial e incidencias en ambas vistas. Ante un `401` el panel quita los pedidos y la imagen de pantalla y pide iniciar sesión.
 
 ```json
 {
@@ -246,13 +251,16 @@ Login admite 30 solicitudes por IP con origen permitido y 5 intentos con campos 
       "receipts": [{ "receiptId": "dc4360b6-b801-497e-935d-6b8c7a792165", "contentType": "image/png", "sizeBytes": 24576 }]
     }
   ],
-  "nextOffset": null
+  "nextOffset": null,
+  "attentionCount": 3
 }
 ```
 
 ### GET /api/admin/orders/:id/receipts/:receiptId
 
-**Ruta propuesta para F4-04.** Acceso admin con permiso de ver comprobantes. Entrada con ambos UUID en el path, sin cuerpo. Express comprueba que el comprobante pertenece al pedido. Respuesta `200 OK` con el archivo privado (por ejemplo, `Content-Type: image/png` y `Cache-Control: no-store`). Devuelve `404` si el recurso no existe para ese pedido.
+**Implementado en F4-04 (#45).** Requiere sesión administrativa vigente. Entrada con ambos UUID en el path, sin cuerpo. Express comprueba que el comprobante pertenece al pedido antes de consultar el almacenamiento privado configurado por #43.
+
+La respuesta `200 OK` incluye el archivo con `Content-Disposition: inline`, `Cache-Control: no-store` y `Content-Type: image/jpeg` o `image/png`. Una sesión ausente, inválida, vencida, revocada o de un admin inactivo devuelve `401 ADMIN_SESSION_REQUIRED`. Un pedido inexistente, un UUID inválido, un comprobante inexistente o de otro pedido y un archivo ausente devuelven el mismo `404 NOT_FOUND` con el mensaje «Comprobante no encontrado.».
 
 ### Operaciones de escritura
 

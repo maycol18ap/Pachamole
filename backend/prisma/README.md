@@ -71,7 +71,14 @@ El backend usa `@node-rs/argon2@2.2.1`, un enlace mantenido a Argon2 de Rust com
 
 El límite de login por IP usa `req.socket.remoteAddress` y cuenta una IPv4 representada como IPv6 en el mismo cupo que la IPv4 equivalente. Un proxy puede agrupar a usuarios bajo la misma IP y, en ese caso, compartirán el cupo de 30 solicitudes. Express ignora `X-Forwarded-For` y `Forwarded` para este límite. PostgreSQL reinicia cada contador al volver a usarlo tras su vencimiento. Las filas de contadores vencidos y sesiones revocadas o vencidas se pueden purgar mediante mantenimiento de la base.
 
-Las futuras rutas se montan mediante la opción `protectedRoutes` del router administrativo, que aplica la guarda, la comprobación de origen para cambios de estado y `Cache-Control: no-store`. Para renovar la inactividad tras una acción autorizada, la ruta llama a `recordAdminActivity(db, req.adminSession)`. `req.adminSession.adminId` está disponible para auditoría. Las lecturas y el polling solo usan la guarda.
+Las rutas de producción se montan con la guarda de sesión en el router administrativo, que aplica la comprobación de origen para cambios de estado y `Cache-Control: no-store`. La opción `protectedRoutes` permite montar rutas auxiliares en las pruebas. Para renovar la inactividad tras una acción autorizada, la ruta llama a `recordAdminActivity(db, req.adminSession)`. `req.adminSession.adminId` está disponible para auditoría. Las lecturas y el polling solo usan la guarda.
+
+Para reproducir la cola y los comprobantes de #45, aplica las migraciones existentes a una base local vacía llamada `pachamole_test_admin_orders` y ejecuta desde la raíz:
+
+```bash
+PACHAMOLE_ADMIN_ORDERS_TEST_DATABASE_URL='postgresql://pachamole_local:clave_ficticia@127.0.0.1:5432/pachamole_test_admin_orders?schema=pachamole' \
+  pnpm --dir backend exec node --test test/admin-orders.test.js
+```
 
 Para probar el flujo, aplica las migraciones en una base local descartable llamada `pachamole_test_admin` y sustituye la URL ficticia por la de esa base.
 

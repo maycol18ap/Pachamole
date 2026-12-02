@@ -1,4 +1,5 @@
 import { useEffect, useReducer, useRef, useState } from 'react'
+import AdminOrders from './AdminOrders.jsx'
 import Checkout from './Checkout.jsx'
 import OrderReview from './OrderReview.jsx'
 import OrderTracking from './OrderTracking.jsx'
@@ -93,6 +94,8 @@ function App() {
   const isReview = hash === '#/revisar-pedido'
   const trackingPrefix = '#/pedido/'
   const isTracking = hash === '#/pedido' || hash.startsWith(trackingPrefix)
+  const isAdmin = hash === '#/admin/pedidos'
+  const shouldLoadCatalog = !isTracking && !isAdmin
   const isMenu = !isCart && !isCheckout && !isReview && !isTracking
   const registrationLocked = registration?.pending || registration?.uncertain
   const isLoading = requestedOffset !== null
@@ -107,7 +110,7 @@ function App() {
   }, [])
 
   useEffect(() => {
-    if (isTracking || requestedOffset === null) return
+    if (!shouldLoadCatalog || requestedOffset === null) return
 
     const controller = new AbortController()
 
@@ -133,7 +136,7 @@ function App() {
 
     loadPage()
     return () => controller.abort()
-  }, [isTracking, requestedOffset])
+  }, [shouldLoadCatalog, requestedOffset])
 
   function requestPage(offset) {
     setError(null)
@@ -188,6 +191,8 @@ function App() {
       setRegistration(result)
     }
   }
+
+  if (isAdmin) return <AdminOrders />
 
   let orderScreen
   if (isTracking) {

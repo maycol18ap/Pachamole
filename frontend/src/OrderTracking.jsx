@@ -1,24 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { formatPrice } from './cart.js'
+import { orderLabels, paymentLabels } from './order-status.js'
 import { fetchTrackedOrder, uploadOrderReceipt } from './services/orders.js'
-
-const orderLabels = new Map([
-  ['pending', 'Registrado'],
-  ['scheduled', 'Programado'],
-  ['preparing', 'En preparación'],
-  ['ready', 'Listo'],
-  ['on_the_way', 'En camino'],
-  ['delivered', 'Entregado'],
-  ['cancelled', 'Cancelado'],
-])
-
-const paymentLabels = new Map([
-  ['pending', 'Pago pendiente'],
-  ['under_review', 'Pago en revisión'],
-  ['issue', 'Incidencia con el pago'],
-  ['verified', 'Pago verificado'],
-  ['refund_pending', 'Reembolso pendiente'],
-])
 
 const maxReceiptSize = 5 * 1024 * 1024
 
