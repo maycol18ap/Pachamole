@@ -1,0 +1,120 @@
+import { OrderStatus, PaymentStatus } from "@prisma/client";
+import { OrderConflictError } from "../orders/orders.service.js";
+
+async function changeOrder(db, id, change) {
+  // Read both states in a serializable transaction. Even changes to different rows
+  // (such as cancel and verify) must be consistent with one serial order.
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await db.$transaction(async (tx) => {
+        const order = await tx.order.findUnique({
+          where: { id },
+          select: {
+            publicId: true, orderStatus: true, foodTotalMinor: true,
+            payment: { select: { paymentStatus: true, creditedAmountMinor: true, bankReference: true } },
+          },
+        });
+        return order ? change(tx, order) : null;
+      }, { isolationLevel: "Serializable" });
+    } catch (error) {
+      if (error.code === "P2002" && error.meta?.target?.includes("bank_reference")) {
+        throw new OrderConflictError("La referencia bancaria ya corresponde a otro pedido.");
+      }
+      if (error.code !== "P2034") throw error;
+      if (attempt === 3) throw new OrderConflictError("El pedido cambió durante la operación. Vuelve a consultar su estado.");
+    }
+  }
+}
+
+function presentChange(order, orderStatus, paymentStatus) {
+  return { publicId: order.publicId, orderStatus, paymentStatus };
+}
+
+function recordChange(tx, orderId, adminId, event) {
+  return tx.auditEvent.create({ data: { orderId, adminId, actorType: "admin", ...event } });
+}
+
+const openPaymentTransitions = {
+  [PaymentStatus.verified]: [PaymentStatus.under_review, PaymentStatus.issue],
+  [PaymentStatus.issue]: [PaymentStatus.under_review],
+  [PaymentStatus.under_review]: [PaymentStatus.issue],
+};
+const latePaymentSources = [PaymentStatus.pending, PaymentStatus.under_review, PaymentStatus.issue];
+const paymentEvents = {
+  [PaymentStatus.verified]: "payment_verified",
+  [PaymentStatus.issue]: "payment_issue_marked",
+  [PaymentStatus.under_review]: "payment_review_reopened",
+  [PaymentStatus.refund_pending]: "payment_refund_pending",
+};
+
+function isOpen(orderStatus) {
+  return orderStatus !== OrderStatus.cancelled && orderStatus !== OrderStatus.delivered;
+}
+
+export function changePayment(db, id, adminId, input) {
+  return changeOrder(db, id, async (tx, order) => {
+    const { payment, orderStatus } = order;
+    if (!payment) return null;
+
+    const { paymentStatus, creditedAmountMinor } = input;
+    const fromStatus = payment.paymentStatus;
+    const latePayment = paymentStatus === PaymentStatus.refund_pending;
+    const confirmCredit = latePayment || paymentStatus === PaymentStatus.verified;
+    const bankReference = confirmCredit ? input.bankReference?.trim() ?? null : null;
+    const cancelled = orderStatus === OrderStatus.cancelled;
+    if (confirmCredit && creditedAmountMinor !== order.foodTotalMinor) {
+      throw new OrderConflictError("El importe acreditado debe coincidir con el total de comida del pedido.");
+    }
+    if (confirmCredit && paymentStatus === fromStatus && latePayment === cancelled &&
+        payment.creditedAmountMinor === creditedAmountMinor && payment.bankReference === bankReference) {
+      return presentChange(order, orderStatus, fromStatus);
+    }
+
+    const allowed = latePayment
+      ? cancelled && latePaymentSources.includes(fromStatus)
+      : isOpen(orderStatus) && openPaymentTransitions[paymentStatus]?.includes(fromStatus);
+    if (!allowed) throw new OrderConflictError("El estado del pedido o del pago impide esta operación.");
+
+    const evidence = confirmCredit ? { creditedAmountMinor, bankReference } : undefined;
+    const verifiedAt = confirmCredit ? new Date() : undefined;
+    await tx.payment.update({
+      where: { orderId: id },
+      data: { paymentStatus, ...(confirmCredit && { ...evidence, verifiedBy: adminId, verifiedAt }) },
+    });
+    await recordChange(tx, id, adminId, {
+      entityType: "payment",
+      eventType: paymentEvents[paymentStatus],
+      fromStatus,
+      toStatus: paymentStatus,
+      reason: paymentStatus !== PaymentStatus.verified ? input.reason.trim() : undefined,
+      details: evidence,
+      occurredAt: verifiedAt,
+    });
+    return presentChange(order, orderStatus, paymentStatus);
+  });
+}
+
+export function cancelOrder(db, id, adminId, input) {
+  return changeOrder(db, id, async (tx, order) => {
+    if (input.orderStatus !== OrderStatus.cancelled || !isOpen(order.orderStatus)) {
+      throw new OrderConflictError("El estado del pedido impide esta operación.");
+    }
+
+    const orderStatus = OrderStatus.cancelled;
+    const reason = input.reason.trim();
+    let paymentStatus = order.payment?.paymentStatus ?? null;
+    await tx.order.update({ where: { id }, data: { orderStatus } });
+    await recordChange(tx, id, adminId, {
+      entityType: "order", eventType: "order_cancelled", fromStatus: order.orderStatus, toStatus: orderStatus, reason,
+    });
+    if (paymentStatus === PaymentStatus.verified) {
+      paymentStatus = PaymentStatus.refund_pending;
+      await tx.payment.update({ where: { orderId: id }, data: { paymentStatus } });
+      await recordChange(tx, id, adminId, {
+        entityType: "payment", eventType: paymentEvents[paymentStatus], fromStatus: PaymentStatus.verified,
+        toStatus: paymentStatus, reason,
+      });
+    }
+    return presentChange(order, orderStatus, paymentStatus);
+  });
+}

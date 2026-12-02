@@ -2,7 +2,11 @@ import { OrderStatus, PaymentStatus } from "@prisma/client";
 import { Router } from "express";
 import { ValidationError } from "../../middleware/api-errors.js";
 import { readPagination } from "../../middleware/pagination.js";
+import { isNonEmptyText, validateJsonObject } from "../../middleware/validation.js";
+import { MAX_DATABASE_INT } from "../orders/order-request.js";
+import { OrderConflictError } from "../orders/orders.service.js";
 import { loadReceiptFile } from "../orders/receipts.js";
+import { cancelOrder, changePayment } from "./admin-order-changes.js";
 
 const terminalStatuses = [OrderStatus.cancelled, OrderStatus.delivered];
 const attentionStatuses = [PaymentStatus.issue, PaymentStatus.refund_pending];
@@ -10,6 +14,7 @@ const needsAttention = { payment: { is: { paymentStatus: { in: attentionStatuses
 const activeOrder = [{ requestedFor: "asc" }, { createdAt: "asc" }, { id: "asc" }];
 const historyOrder = [{ createdAt: "desc" }, { id: "asc" }];
 const uuid = /^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i;
+const missingOrder = { error: { code: "NOT_FOUND", message: "Pedido o pago no encontrado." } };
 const missingReceipt = { error: { code: "NOT_FOUND", message: "Comprobante no encontrado." } };
 const receiptTypes = new Set(["image/jpeg", "image/png"]);
 
@@ -91,7 +96,53 @@ function presentOrder({ customerName, customerPhone, university, items, payment,
   };
 }
 
-export function createAdminOrdersRouter(db) {
+function validText(value, limit) {
+  return isNonEmptyText(value, limit) && value.isWellFormed() && !/\p{Cc}/u.test(value);
+}
+
+const invalidReason = { field: "reason", message: "Indica un motivo de 1 a 500 caracteres sin caracteres de control." };
+
+const validatePayment = validateJsonObject(({ paymentStatus, creditedAmountMinor, bankReference, reason }) => {
+  if (!Object.values(PaymentStatus).includes(paymentStatus)) {
+    return [{ field: "paymentStatus", message: "Indica un estado de pago válido." }];
+  }
+  const details = [];
+  if (paymentStatus === PaymentStatus.verified || paymentStatus === PaymentStatus.refund_pending) {
+    if (!Number.isInteger(creditedAmountMinor) || creditedAmountMinor < 0 || creditedAmountMinor > MAX_DATABASE_INT) {
+      details.push({ field: "creditedAmountMinor", message: "Indica un importe entero en centavos dentro del rango permitido." });
+    }
+    if (bankReference != null && !validText(bankReference, 120)) {
+      details.push({ field: "bankReference", message: "Indica un texto de 1 a 120 caracteres sin caracteres de control." });
+    }
+  }
+  if (paymentStatus !== PaymentStatus.verified && paymentStatus !== PaymentStatus.pending && !validText(reason, 500)) {
+    details.push(invalidReason);
+  }
+  return details;
+});
+
+const validateOrderStatus = validateJsonObject(({ orderStatus, reason }) => {
+  if (!Object.values(OrderStatus).includes(orderStatus)) {
+    return [{ field: "orderStatus", message: "Indica un estado de pedido válido." }];
+  }
+  return orderStatus === OrderStatus.cancelled && !validText(reason, 500) ? [invalidReason] : [];
+});
+
+function respondToOrderChange(db, change) {
+  return async (req, res) => {
+    const [, id] = req.path.split("/");
+    if (id.length !== 36 || !uuid.test(id)) return res.status(404).json(missingOrder);
+    try {
+      const result = await change(db, id, req.adminSession.adminId, req.body);
+      return result ? res.json(result) : res.status(404).json(missingOrder);
+    } catch (error) {
+      if (!(error instanceof OrderConflictError)) throw error;
+      return res.status(409).json({ error: { code: "CONFLICT", message: error.message } });
+    }
+  };
+}
+
+export function createAdminOrdersRouter(db, parseJson) {
   const router = Router();
 
   router.get("/", async (req, res) => {
@@ -126,6 +177,9 @@ export function createAdminOrdersRouter(db) {
       .type(receipt.contentType)
       .send(file);
   });
+
+  router.patch(/^\/[^/]+\/payment\/?$/i, parseJson, validatePayment, respondToOrderChange(db, changePayment));
+  router.patch(/^\/[^/]+\/status\/?$/i, parseJson, validateOrderStatus, respondToOrderChange(db, cancelOrder));
 
   return router;
 }
