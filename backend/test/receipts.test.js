@@ -22,7 +22,7 @@ async function setup(t) {
     $transaction: async (action, options) => {
       assert.deepEqual(options, { isolationLevel: "Serializable" });
       return action({
-        order: { findUnique: async ({ where }) => where.id === order.id ? currentOrder() : null },
+        $queryRaw: async (_query, id) => id === order.id ? [{ ...order, paymentStatus: state.paymentStatus }] : [],
         payment: { update: async ({ where, data }) => {
           assert.equal(where.orderId, order.id);
           state.updates++;
@@ -146,20 +146,21 @@ test("bloquea un pedido cancelado o un pago verificado y retira el archivo si fa
 });
 
 const databaseUrl = process.env.PACHAMOLE_ORDERS_TEST_DATABASE_URL;
-test("PostgreSQL persiste el comprobante y la auditoría y conserva una verificación concurrente", {
+test("PostgreSQL persiste el comprobante y respeta los cambios concurrentes del pedido y del pago", {
   skip: !databaseUrl && "Define PACHAMOLE_ORDERS_TEST_DATABASE_URL con una base local descartable y migrada",
 }, async (t) => {
   const databaseName = getLocalDatabaseName(databaseUrl, process.env.NODE_ENV);
   assert.ok(databaseName && /^pachamole_test(?:_|$)/.test(databaseName), "Usa una base local descartable pachamole_test");
   const db = new PrismaClient({ datasourceUrl: databaseUrl });
-  t.after(() => db.$disconnect());
+  const uploadDb = new PrismaClient({ datasourceUrl: databaseUrl });
+  t.after(() => Promise.all([db.$disconnect(), uploadDb.$disconnect()]));
   await assertLocalDatabase(db, databaseName);
 
   const university = await db.university.upsert({
     where: { slug: "udi" }, create: { slug: "udi", name: "UDI" }, update: {},
   });
   const admin = await db.admin.create({ data: { active: true } });
-  async function createPendingOrder() {
+  async function createPendingOrder(paymentStatus = "pending") {
     const trackingToken = randomBytes(32).toString("base64url");
     const order = await db.order.create({ data: {
       publicId: `PM-${randomUUID()}`,
@@ -170,33 +171,22 @@ test("PostgreSQL persiste el comprobante y la auditoría y conserva una verifica
       deliveryReference: "Entrada de prueba",
       requestedFor: new Date(Date.now() + 86_400_000),
       foodTotalMinor: 1400,
-      payment: { create: {} },
+      payment: { create: { paymentStatus } },
     } });
     return { ...order, trackingToken };
   }
 
   const order = await createPendingOrder();
-  const racingOrder = await createPendingOrder();
-  const verifiedAt = new Date();
-  let verificationCommitted = false;
-  const appDb = db.$extends({ query: { payment: {
-    async update({ args, query }) {
-      if (args.where.orderId === racingOrder.id) {
-        // The upload has read pending inside its transaction. Commit on another connection before its UPDATE.
-        await db.payment.update({
-          where: { orderId: racingOrder.id },
-          data: {
-            paymentStatus: "verified",
-            verifiedAt,
-            verifiedBy: admin.id,
-            creditedAmountMinor: racingOrder.foodTotalMinor,
-          },
-        });
-        verificationCommitted = true;
-      }
-      return query(args);
+  let changeDuringUpload;
+  const appDb = {
+    order: uploadDb.order,
+    $transaction(action, options) {
+      return uploadDb.$transaction(async (tx) => {
+        await changeDuringUpload?.(tx);
+        return action(tx);
+      }, options);
     },
-  } } });
+  };
   const { directory, upload } = await startReceiptApp(t, appDb);
   const bytes = await fakeImage("png");
   const response = await upload(bytes, order.trackingToken);
@@ -224,18 +214,60 @@ test("PostgreSQL persiste el comprobante y la auditoría y conserva una verifica
     fromStatus: "pending", toStatus: "under_review", details: { receiptId: receipt.id },
   }]);
 
-  const raced = await upload(bytes, racingOrder.trackingToken);
-  assert.equal(verificationCommitted, true);
-  assert.equal(raced.status, 409);
-  assert.equal((await raced.json()).error.code, "CONFLICT");
-  const verified = await db.payment.findUniqueOrThrow({
-    where: { orderId: racingOrder.id }, include: { receipts: true },
+  async function assertConflict(racingOrder, initialPaymentStatus, commitChange) {
+    const filesBeforeUpload = (await readdir(directory)).sort();
+    let changeCommitted = false;
+    changeDuringUpload = async (tx) => {
+      // Pin the upload's snapshot before the other connection commits its change.
+      const snapshot = await tx.order.findUniqueOrThrow({
+        where: { id: racingOrder.id }, include: { payment: true },
+      });
+      assert.equal(snapshot.orderStatus, "pending");
+      assert.equal(snapshot.payment.paymentStatus, initialPaymentStatus);
+      assert.equal((await readdir(directory)).length, filesBeforeUpload.length + 1);
+      await commitChange();
+      changeCommitted = true;
+    };
+    const raced = await upload(bytes, racingOrder.trackingToken);
+    assert.equal(changeCommitted, true);
+    assert.equal(raced.status, 409);
+    assert.equal((await raced.json()).error.code, "CONFLICT");
+    assert.equal(await db.receipt.count({ where: { paymentOrderId: racingOrder.id } }), 0);
+    assert.equal(await db.auditEvent.count({
+      where: { orderId: racingOrder.id, eventType: "receipt_uploaded" },
+    }), 0);
+    assert.deepEqual((await readdir(directory)).sort(), filesBeforeUpload);
+  }
+
+  for (const initialPaymentStatus of ["pending", "under_review"]) {
+    await t.test(`conserva verified si se verifica durante una subida con pago ${initialPaymentStatus}`, async () => {
+      const racingOrder = await createPendingOrder(initialPaymentStatus);
+      const verification = {
+        paymentStatus: "verified",
+        verifiedAt: new Date(),
+        verifiedBy: admin.id,
+        creditedAmountMinor: racingOrder.foodTotalMinor,
+      };
+      await assertConflict(racingOrder, initialPaymentStatus, () => db.payment.update({
+        where: { orderId: racingOrder.id }, data: verification,
+      }));
+      const verified = await db.payment.findUniqueOrThrow({
+        where: { orderId: racingOrder.id },
+        select: { paymentStatus: true, verifiedAt: true, verifiedBy: true, creditedAmountMinor: true },
+      });
+      assert.deepEqual(verified, verification);
+    });
+  }
+
+  await t.test("conserva cancelled si se cancela el pedido durante la subida", async () => {
+    const racingOrder = await createPendingOrder("under_review");
+    await assertConflict(racingOrder, "under_review", () => db.order.update({
+      where: { id: racingOrder.id }, data: { orderStatus: "cancelled" },
+    }));
+    const cancelled = await db.order.findUniqueOrThrow({
+      where: { id: racingOrder.id }, include: { payment: true },
+    });
+    assert.equal(cancelled.orderStatus, "cancelled");
+    assert.equal(cancelled.payment.paymentStatus, "under_review");
   });
-  assert.equal(verified.paymentStatus, "verified");
-  assert.equal(verified.verifiedBy, admin.id);
-  assert.deepEqual(verified.verifiedAt, verifiedAt);
-  assert.equal(verified.creditedAmountMinor, racingOrder.foodTotalMinor);
-  assert.deepEqual(verified.receipts, []);
-  assert.equal(await db.auditEvent.count({ where: { orderId: racingOrder.id } }), 0);
-  assert.deepEqual(await readdir(directory), [receipt.storageKey]);
 });

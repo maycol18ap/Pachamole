@@ -24,13 +24,13 @@ function conflict(res) {
   return fail(res, 409, "CONFLICT", "El pedido no admite comprobantes en su estado actual.");
 }
 
-function acceptsReceipt(order) {
-  return order?.orderStatus === "pending" &&
-    ["pending", "under_review"].includes(order.payment?.paymentStatus);
+function acceptsReceipt(orderStatus, paymentStatus) {
+  return orderStatus === "pending" && ["pending", "under_review"].includes(paymentStatus);
 }
 
 export function readReceipt(req, res, next) {
-  if (!acceptsReceipt(req.receiptOrder)) return conflict(res);
+  const order = req.receiptOrder;
+  if (!acceptsReceipt(order?.orderStatus, order?.payment?.paymentStatus)) return conflict(res);
   if (!req.is("multipart/form-data")) {
     return fail(res, 415, "UNSUPPORTED_MEDIA_TYPE", "Envía el archivo como multipart/form-data.");
   }
@@ -83,13 +83,18 @@ export async function saveReceipt(db, req, res) {
       await file.close();
     }
     order = await db.$transaction(async (tx) => {
-      const current = await tx.order.findUnique({
-        where: { id: req.receiptOrder.id },
-        select: { id: true, publicId: true, orderStatus: true, payment: { select: { paymentStatus: true } } },
-      });
-      if (!acceptsReceipt(current)) return null;
+      // Lock both rows until commit, including when under_review needs no payment update.
+      const [current] = await tx.$queryRaw`
+        SELECT o.id, o.public_id AS "publicId", o.order_status::text AS "orderStatus",
+               p.payment_status::text AS "paymentStatus"
+        FROM pachamole.orders AS o
+        JOIN pachamole.payments AS p ON p.order_id = o.id
+        WHERE o.id = ${req.receiptOrder.id}::uuid
+        FOR NO KEY UPDATE OF o, p
+      `;
+      if (!current || !acceptsReceipt(current.orderStatus, current.paymentStatus)) return null;
 
-      const fromStatus = current.payment.paymentStatus;
+      const fromStatus = current.paymentStatus;
       if (fromStatus === "pending") {
         await tx.payment.update({
           where: { orderId: current.id },
@@ -115,7 +120,9 @@ export async function saveReceipt(db, req, res) {
     }, { isolationLevel: "Serializable" });
   } catch (error) {
     await unlink(path);
-    if (error.code === "P2034") {
+    // Prisma wraps SQLSTATEs from the locking query as raw query errors.
+    if (error.code === "P2034" ||
+        (error.code === "P2010" && ["40001", "40P01"].includes(error.meta?.code))) {
       return fail(res, 409, "CONFLICT", "El pedido cambió durante la subida. Vuelve a intentarlo.");
     }
     throw error;

@@ -187,7 +187,7 @@ Desde F3-06 (#32), React abre `#/pedido/<token>` con el token del `201`. Al entr
 | HTTP | Código | Cuándo aplica |
 | --- | --- | --- |
 | `404` | `NOT_FOUND` | Token inválido o desconocido. |
-| `409` | `CONFLICT` | El estado impide adjuntar o cambió durante la operación. |
+| `409` | `CONFLICT` | El estado impide adjuntar o cambió durante la operación. Si la verificación del pago o la cancelación del pedido se confirma primero, la subida conserva ese estado y no deja archivo, registro de comprobante ni evento `receipt_uploaded`. |
 | `413` | `PAYLOAD_TOO_LARGE` | El archivo supera 5 MiB. |
 | `415` | `UNSUPPORTED_MEDIA_TYPE` | El cuerpo no es multipart o el contenido no es un JPG o PNG válido dentro del límite de píxeles. |
 | `422` | `VALIDATION_ERROR` | Falta el archivo o el formulario multipart incumple el contrato. |
