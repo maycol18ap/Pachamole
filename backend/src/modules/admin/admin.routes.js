@@ -61,7 +61,7 @@ export function createAdminRouter(db, parseJson, { origin, protectedRoutes } = {
     },
   );
 
-  router.use("/orders", requireSession, createAdminOrdersRouter(db));
+  router.use("/orders", requireSession, createAdminOrdersRouter(db, parseJson));
 
   router.post("/logout",
     requireSession,

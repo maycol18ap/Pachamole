@@ -80,6 +80,13 @@ PACHAMOLE_ADMIN_ORDERS_TEST_DATABASE_URL='postgresql://pachamole_local:clave_fic
   pnpm --dir backend exec node --test test/admin-orders.test.js
 ```
 
+Para reproducir la verificación bancaria, las incidencias y la cancelación de #46 y #47, aplica las migraciones existentes a una base local vacía llamada `pachamole_test_admin_order_changes`. La prueba crea administradores, pedidos y comprobantes ficticios y comprueba ambos órdenes de confirmación de la carrera entre verificación y cancelación.
+
+```bash
+PACHAMOLE_ADMIN_ORDER_CHANGES_TEST_DATABASE_URL='postgresql://pachamole_local:clave_ficticia@127.0.0.1:5432/pachamole_test_admin_order_changes?schema=pachamole' \
+  pnpm --dir backend exec node --test test/admin-order-changes.test.js
+```
+
 Para probar el flujo, aplica las migraciones en una base local descartable llamada `pachamole_test_admin` y sustituye la URL ficticia por la de esa base.
 
 ```bash

@@ -211,7 +211,7 @@ Confirmar el abono en banca cambia el pago. Pasar a `scheduled` o `preparing` ex
 
 Login, logout y solicitudes administrativas que cambian estado exigen un encabezado `Origin` que coincida exactamente con `ADMIN_ORIGIN` (esquema, host y puerto). Si falta, difiere o no hay origen configurado, devuelven `403 ADMIN_ORIGIN_FORBIDDEN`. CORS permite credenciales para el origen configurado. En llamadas desde otro origen del mismo sitio, el navegador debe usar `credentials: "include"`.
 
-En las rutas de pedidos admin, `:id` es el UUID interno que entrega la cola. Los futuros cambios de pago y pedido se auditarán con actor, fecha y motivo cuando corresponda.
+En las rutas de pedidos admin, `:id` es el UUID interno que entrega la cola. Los cambios de pago y pedido guardan el actor de la sesión, la fecha, los estados de origen y destino y el motivo cuando corresponde.
 
 ### POST /api/admin/login y POST /api/admin/logout
 
@@ -262,14 +262,56 @@ El panel en `#/admin/pedidos` envía las solicitudes con `credentials: "include"
 
 La respuesta `200 OK` incluye el archivo con `Content-Disposition: inline`, `Cache-Control: no-store` y `Content-Type: image/jpeg` o `image/png`. Una sesión ausente, inválida, vencida, revocada o de un admin inactivo devuelve `401 ADMIN_SESSION_REQUIRED`. Un pedido inexistente, un UUID inválido, un comprobante inexistente o de otro pedido y un archivo ausente devuelven el mismo `404 NOT_FOUND` con el mensaje «Comprobante no encontrado.».
 
-### Operaciones de escritura
+### PATCH /api/admin/orders/:id/payment
+
+**Implementado en F4-05 (#46).** Requiere sesión administrativa vigente y el `Origin` configurado. Recibe un objeto `application/json` de hasta 100 KiB. El actor se obtiene de la sesión. Se considera abierto un pedido cuyo estado difiere de `cancelled` y `delivered`.
+
+| `paymentStatus` solicitado | Condición | Campos de entrada |
+| --- | --- | --- |
+| `verified` | Pedido abierto con pago `under_review` o `issue`. Un admin identificó y cotejó el abono en banca. | `creditedAmountMinor` y `bankReference` cuando esté disponible. |
+| `issue` | Pedido abierto con pago `under_review`. | `reason` describe la incidencia. |
+| `under_review` | Pedido abierto con pago `issue`. | `reason` describe la reapertura. |
+| `refund_pending` | Pedido `cancelled` con pago `pending`, `under_review` o `issue`. Un admin confirmó un abono para ese pedido. | `creditedAmountMinor`, `reason` y `bankReference` cuando esté disponible. |
+
+`creditedAmountMinor` admite enteros de 0 a 2 147 483 647 y debe igualar el total de comida guardado en el pedido. `reason` admite de 1 a 500 caracteres y `bankReference`, de 1 a 120. Ambos se recortan, deben contener texto y excluyen caracteres de control. Una referencia ausente puede omitirse o enviarse como `null`. La comparación de referencias conserva mayúsculas y minúsculas. PostgreSQL reserva cada referencia informada para un solo pedido, también cuando su pago pasa a `refund_pending`. Cuando falta la referencia, el admin debe identificar el movimiento y descartar una asignación previa en banca.
+
+**Respuesta.** `200 OK` con `publicId`, `orderStatus` y `paymentStatus`. El pedido conserva su estado. Una confirmación repetida en el mismo estado de destino con el mismo monto y referencia conserva los datos y la auditoría originales. Cada transición efectiva guarda el pago y su evento en la misma transacción. Al confirmar un abono, quedan registrados el monto, la referencia disponible, el actor y la fecha.
+
+```json
+{"paymentStatus":"verified","creditedAmountMinor":2800,"bankReference":"DEMO-ABONO-001"}
+```
+
+```json
+{"publicId":"PM-DEMO-001","orderStatus":"pending","paymentStatus":"verified"}
+```
+
+Un UUID inválido, un pedido inexistente o uno que carece de pago devuelven `404 NOT_FOUND`. Campos inválidos devuelven `422 VALIDATION_ERROR`. Un importe válido que difiere del total de comida, una referencia asignada a otro pedido o una transición incompatible devuelven `409 CONFLICT`. Las solicitudes con origen permitido y sin sesión vigente devuelven `401 ADMIN_SESSION_REQUIRED`. Un origen ausente o distinto devuelve `403 ADMIN_ORIGIN_FORBIDDEN`.
+
+### PATCH /api/admin/orders/:id/status
+
+**Cancelación implementada en F4-06 (#47).** Usa la misma sesión, comprobación de origen y límite de JSON que los cambios de pago. Envía `orderStatus: "cancelled"` y un `reason` obligatorio de 1 a 500 caracteres, con las mismas reglas de texto que en `/payment`.
+
+```json
+{"orderStatus":"cancelled","reason":"Incidencia de operación"}
+```
+
+**Respuesta.** `200 OK` con `publicId`, `orderStatus` y `paymentStatus`. Se puede cancelar desde `pending`, `scheduled`, `preparing`, `ready` u `on_the_way`. El pedido sale de activos y permanece en historial con sus comprobantes y auditoría. Si el pago estaba `verified`, pasa a `refund_pending` en la misma transacción, conserva la evidencia y suma al aviso de atención. Administración gestiona el reembolso manualmente. Los demás estados de pago se conservan, incluido `issue`, que sigue contando en el aviso. Si el pedido carece de pago, `paymentStatus` es `null`.
+
+```json
+{"publicId":"PM-DEMO-001","orderStatus":"cancelled","paymentStatus":"refund_pending"}
+```
+
+Se audita la cancelación con actor y motivo. Si también cambia el pago, se guarda su evento en la misma transacción. UUID inválidos o pedidos inexistentes devuelven `404`. Campos inválidos devuelven `422`. Intentar cancelar un pedido `cancelled` o `delivered` devuelve `409`. Los cambios de cocina y despacho corresponden a F5-01. Por ahora, solicitar `preparing` u otro estado de pedido enumerado devuelve `409`.
+
+Ambos endpoints vuelven a leer los estados si PostgreSQL detecta un conflicto de serialización. Si la verificación se confirma primero, la cancelación deriva ese abono a `refund_pending`. Si se confirma primero la cancelación, solicitar `verified` devuelve `409`. El admin puede registrar el abono con `refund_pending`, su monto exacto, motivo y referencia disponible. Si persiste un conflicto concurrente tras tres intentos, Express devuelve `409` y el cliente puede consultar el estado vigente.
+
+### Operaciones de escritura previstas
 
 Cada ruta recibe JSON. El error `422` identifica campos inválidos. Las rutas con identificador devuelven `404` si el recurso no existe. Una operación incompatible con el estado actual devuelve `409`.
 
 | Ruta prevista | Acceso y entrada | Respuesta de contrato |
 | --- | --- | --- |
-| `PATCH /api/admin/orders/:id/payment` · F4-05 | Admin con permiso de verificación bancaria. Ejemplo `{"paymentStatus":"verified","creditedAmountMinor":2800,"bankReference":"DEMO-ABONO-001"}`. Para `issue` o reabrir en `under_review`, enviar el estado y `reason`. Para `refund_pending` por abono posterior en un pedido cancelado, enviar el estado, monto, motivo y referencia si está disponible. | `200`, p. ej. `{"publicId":"PM-DEMO-001","orderStatus":"pending","paymentStatus":"verified"}`. La verificación exige un abono real identificable, por el importe exacto de comida y sin asignación previa. La referencia se envía cuando existe. Una confirmación repetida conserva la verificación y el evento originales. |
-| `PATCH /api/admin/orders/:id/status` · F4-06 (cancelación) y F5-01 (cocina y despacho) | Admin con permiso de operación. Ejemplo `{"orderStatus":"preparing"}`. Para cancelar, `{"orderStatus":"cancelled","reason":"Incidencia de operación"}`. | `200`, p. ej. `{"publicId":"PM-DEMO-001","orderStatus":"preparing","paymentStatus":"verified"}`. Se devuelve `409` al intentar preparar con pago `under_review` y se conservan ambos estados. El despacho a `on_the_way` requiere método de entrega. Una cancelación con pago verificado devuelve `orderStatus: "cancelled"` y `paymentStatus: "refund_pending"`. |
+| `PATCH /api/admin/orders/:id/status` · F5-01 (cocina y despacho) | Admin con permiso de operación. Ejemplo `{"orderStatus":"preparing"}`. | `200`, p. ej. `{"publicId":"PM-DEMO-001","orderStatus":"preparing","paymentStatus":"verified"}`. Se devuelve `409` al intentar preparar con pago `under_review` y se conservan ambos estados. El despacho a `on_the_way` requiere método de entrega. |
 | `PATCH /api/admin/orders/:id/delivery` · F5-03 | Admin con permiso de coordinación. JSON `{"method":"external"}` o `{"method":"walking"}`. Campo opcional `coordinationNotes` de hasta 500 caracteres para notas operativas sin datos sensibles, cuya persistencia se implementará en F5-03. | `200`, p. ej. `{"publicId":"PM-DEMO-001","method":"external","coordinationNotes":null}`. La respuesta devuelve las notas persistidas o `null`. Elegir el método conserva el estado del pedido. La coordinación es manual. |
 | `POST /api/admin/products` · F4-07 | Admin con permiso de catálogo. JSON `{"name":"Producto demo","categorySlug":"snacks","priceMinor":1400,"active":true,"available":true}`. La categoría debe existir y el precio es entero no negativo. | `201`, p. ej. `{"productId":"86550c8f-20c6-4ce3-83f2-c5c21c5d374a","name":"Producto demo","categorySlug":"snacks","priceMinor":1400,"active":true,"available":true}`. Express asigna el UUID. |
 | `PATCH /api/admin/products` · F4-07 | Admin con permiso de catálogo. Entrada con `productId` UUID y al menos un campo editable del alta. Ejemplo `{"productId":"8507c03c-a41e-4451-b32a-21821d56b728","available":false}`. Para retirar del catálogo, actualizar `active` a `false`. | `200` con el mismo objeto del alta y los valores actualizados. Ejemplo `{"productId":"8507c03c-a41e-4451-b32a-21821d56b728","name":"El Originario","categorySlug":"snacks","priceMinor":1400,"active":true,"available":false}`. |
