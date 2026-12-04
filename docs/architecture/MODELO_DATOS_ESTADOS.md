@@ -124,7 +124,7 @@ erDiagram
 - Las FK que sostienen el historial restringen el borrado de registros referenciados. Un pedido `cancelled` se conserva junto con sus ítems, pago y eventos. Se desactiva a los administradores que pierdan acceso para conservar la autoría.
 - Los estados de pedido y pago admiten los valores de sus matrices respectivas. `quantity` es un entero positivo. Los precios y totales son enteros no negativos. Express valida límites de cantidades e importes antes de escribir para mantener los resultados dentro del rango de almacenamiento.
 - `notes` y `bank_reference` son opcionales. Los campos de verificación se completan juntos al confirmar un abono. Un pago `verified` exige `credited_amount_minor = food_total_minor` del pedido. Con una sola cuenta receptora, basta una restricción única sobre `bank_reference` cuando está informada. Si la referencia ya pertenece a otro pedido, el admin registra una incidencia. Cuando falta una referencia utilizable, el admin solo verifica si puede identificar el movimiento y descartar un uso previo.
-- Express valida universidad, contacto, cantidades y horario. `requested_for` se persiste como instante con zona horaria y se valida en `America/La_Paz`, con atención de 11:00 a 22:00 y tiempo de preparación y capacidad disponibles. Las franjas y cupos exactos quedan pendientes de definición operativa.
+- Al registrar un pedido, Express valida universidad, contacto, cantidades y el horario base de 11:00 a 22:00 en `America/La_Paz`. `requested_for` se persiste como instante con zona horaria. La configuración de horarios, anticipación, franjas y cupos corresponde al #53.
 - La BD impone PK, FK, unicidad y restricciones de cada fila. El mínimo de ítems, la existencia del pago y del evento inicial, la igualdad de importes entre tablas y las transiciones se garantizan dentro de las transacciones de Express.
 
 ## Snapshots y cálculo de comida
@@ -162,19 +162,19 @@ El primer intento válido registra pedido, ítems, pago inicial, evento de creac
 
 ## Matriz de estados del pedido
 
-Las columnas del panel admin corresponden a `order_status`: `pending`, `scheduled`, `preparing`, `ready`, `on_the_way`, `delivered` y `cancelled`. El panel muestra `payment_status` por separado. `delivered` y `cancelled` son terminales. Cada cambio de estado permitido genera un evento de pedido y los cambios administrativos exigen sesión y permiso comprobados en Express.
+El panel admin muestra `order_status` y `payment_status` por separado. `delivered` y `cancelled` son estados terminales del pedido. Las transiciones administrativas del #47 y #52 se ejecutan en `PATCH /api/admin/orders/:id/status` con sesión válida, origen autorizado y auditoría.
 
 | Desde | Hacia | Actor | Condición | Efecto |
 | --- | --- | --- | --- | --- |
 | Sin pedido | `pending` | Cliente, mediante Express | Registro válido, disponibilidad y horario comprobados, intento nuevo | Crea pedido, ítems, pago `pending`, token, idempotencia y evento inicial de forma atómica. |
-| `pending` | `scheduled` | Admin | Pago `verified` y preparación prevista para una franja futura | Registra la espera del pedido programado. |
-| `pending`, `scheduled` | `preparing` | Admin | Pago `verified` y corresponde iniciar según horario y tiempo de preparación | Inicia preparación. Conserva el pago `verified`. |
+| `pending` | `scheduled` | Admin | Pago `verified` y `requested_for` posterior al instante de la validación | Programa el pedido manualmente. |
+| `pending`, `scheduled` | `preparing` | Admin | Pago `verified` | Inicia la preparación manualmente en cualquier momento respecto de `requested_for`. |
 | `preparing` | `ready` | Admin | Preparación terminada | Marca el pedido listo para despacho. |
-| `ready` | `on_the_way` | Admin | Entrega con método definido y despacho iniciado | Registra la salida del pedido. |
+| `ready` | `on_the_way` | Admin | Existe una fila `DELIVERY` para el pedido con método `walking` o `external` | Registra la salida del pedido. El #54 implementará la selección del método. |
 | `on_the_way` | `delivered` | Admin | Entrega confirmada | Cierra el flujo operativo. |
 | `pending`, `scheduled`, `preparing`, `ready`, `on_the_way` | `cancelled` | Admin | Incidencia operativa y motivo obligatorio | Conserva pedido e historial. Si el pago está `verified`, pasa a `refund_pending` con su propio evento en la misma transacción. |
 
-Confirmar el abono actualiza el pago. Pasar a `scheduled` o iniciar preparación requiere una acción administrativa del pedido. En `PATCH /api/admin/orders/:id/status`, si se solicita `preparing` con pago `under_review`, Express devuelve `409`, conserva ambos estados y no inserta un evento de transición exitosa. La misma guarda rechaza también los pagos `pending`, `issue` y `refund_pending`.
+Confirmar el abono actualiza el pago y conserva el estado del pedido. El paso del tiempo tampoco cambia el estado. Express devuelve `409` si se intenta repetir un estado, saltar un paso, avanzar desde un estado terminal o incumplir una condición de la tabla. Estas solicitudes conservan ambos estados y el historial de eventos.
 
 ## Matriz de estados del pago
 
@@ -194,7 +194,7 @@ Una captura únicamente aporta evidencia para revisión. Si se admite otro compr
 
 `AUDIT_EVENT` es un registro de solo anexado. Guarda pedido, entidad afectada, acción, estado de origen y destino cuando corresponda, actor, fecha y motivo. El evento de creación registra los estados iniciales. La verificación bancaria agrega monto y referencia comprobada cuando está disponible. Cancelación e incidencias requieren motivo. La referencia bancaria y los detalles operativos se limitan a acceso administrativo autorizado. Los eventos excluyen datos de contacto, credenciales, tokens, archivos y textos libres del cliente.
 
-El cambio de estado y su evento se confirman en la misma transacción. Para iniciar preparación, Express comprueba el pago vigente y actualiza el pedido solo si conserva un estado de origen permitido. La verificación del pago y la cancelación también validan ambos estados dentro de la transacción. Ante un conflicto concurrente, se vuelve a validar la transición o se rechaza la operación. Si una condición falla o alguna escritura da error, se revierte la operación completa. F1-02 debe probar estos casos con transacciones de Prisma y actualizaciones condicionadas al estado previo cuando corresponda.
+Express valida las condiciones sobre el estado vigente y registra el cambio y su evento en la misma transacción serializable de Prisma. Los cambios de cocina y entrega generan `order_status_changed` y la cancelación genera `order_cancelled`. Ambos registran el estado de origen y destino, el admin de la sesión y el instante del cambio. Si PostgreSQL detecta un conflicto de serialización, Express vuelve a leer los estados y validar las condiciones. Si alguna escritura falla, se revierte la operación completa.
 
 El almacenamiento de objetos queda fuera de la transacción BD. Tras guardar un comprobante en privado, Express registra sus metadatos, el cambio de revisión si corresponde y el evento en una transacción. Si se revierte, se elimina el objeto huérfano o se programa su limpieza. El éxito de la subida se comunica tras confirmar la BD.
 
@@ -203,7 +203,9 @@ El almacenamiento de objetos queda fuera de la transacción BD. Tras guardar un 
 | Caso | Acción | Resultado esperado |
 | --- | --- | --- |
 | Preparación bloqueada | Con pedido `pending` y pago `under_review`, un admin solicita `preparing`. | HTTP `409`. El pedido sigue `pending`, el pago sigue `under_review` y se conserva el número de eventos exitosos. |
-| Preparación con pago verificado | Con pedido `pending` y pago `under_review`, un admin verifica en banca el abono por el total de comida y luego solicita `preparing` en la franja permitida. | Primero, el pago pasa a `verified`, el pedido sigue `pending` y se registra un evento de pago. Después, el pedido pasa a `preparing`, el pago sigue `verified` y se registra un evento de pedido. |
+| Preparación con pago verificado | Con pedido `pending` y pago `under_review`, un admin verifica en banca el abono por el total de comida y luego solicita manualmente `preparing`. | Primero, el pago pasa a `verified`, el pedido sigue `pending` y se registra un evento de pago. Después, el pedido pasa a `preparing`, el pago sigue `verified` y se registra un evento de pedido. |
+| Programación manual | Con pedido `pending` y pago `verified`, un admin solicita `scheduled`. | Solo se confirma con `requested_for` futuro. Si coincide con el instante de la validación o ya pasó, devuelve `409`. |
+| Despacho | Con pedido `ready`, un admin solicita `on_the_way`. | Solo se confirma cuando el pedido ya tiene una entrega con método válido. Si falta, devuelve `409` y conserva `ready`. |
 | Precio posterior distinto | Registrar dos unidades a Bs 25,00 (2.500 centavos) y luego cambiar el producto a Bs 30,00. | El pedido original conserva 2.500 centavos por unidad y Bs 50,00 (5.000 centavos) de subtotal y total de comida, sin incluir el envío. El reintento con la misma clave repite la respuesta original. Un pedido nuevo equivalente calcula Bs 60,00. |
 | Token inválido | Consultar seguimiento con un token incorrecto o con el ID público en lugar del token. | HTTP `404` genérico y cero datos del pedido, comprobantes o contacto. |
 | Reintento y concurrencia | Enviar dos registros idénticos con la misma clave y después reutilizarla con otra cantidad. | Se confirma un solo pedido con un único pago y evento inicial. Las dos solicitudes idénticas obtienen el mismo `201` original. La solicitud con cuerpo distinto recibe `409`. |

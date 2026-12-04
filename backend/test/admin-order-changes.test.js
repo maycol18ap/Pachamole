@@ -52,7 +52,7 @@ test("ambos cambios requieren sesión y origen antes de procesar el JSON", async
 });
 
 const databaseUrl = process.env.PACHAMOLE_ADMIN_ORDER_CHANGES_TEST_DATABASE_URL;
-test("verificación bancaria, incidencias y cancelación con Express y PostgreSQL", {
+test("cambios de pago y de pedido con Express y PostgreSQL", {
   skip: !databaseUrl && "Define PACHAMOLE_ADMIN_ORDER_CHANGES_TEST_DATABASE_URL con una base local vacía y migrada",
 }, async (t) => {
   const databaseName = getLocalDatabaseName(databaseUrl, "test");
@@ -64,18 +64,30 @@ test("verificación bancaria, incidencias y cancelación con Express y PostgreSQ
 
   // Pause one request after PostgreSQL has read both states, while the other commits.
   let heldRead;
-  const httpDb = db.$extends({ query: { order: {
-    async findUnique({ args, query }) {
-      const order = await query(args);
-      if (heldRead?.id === args.where.id && args.select?.payment?.select?.bankReference) {
-        const { entered, release } = heldRead;
-        heldRead = undefined;
-        entered.resolve();
-        await release.promise;
-      }
-      return order;
+  let failAuditFor;
+  const httpDb = db.$extends({ query: {
+    order: {
+      async findUnique({ args, query }) {
+        const order = await query(args);
+        if (heldRead?.id === args.where.id && args.select?.payment?.select?.bankReference) {
+          const { entered, release } = heldRead;
+          heldRead = undefined;
+          entered.resolve();
+          await release.promise;
+        }
+        return order;
+      },
     },
-  } } });
+    auditEvent: {
+      create({ args, query }) {
+        if (args.data.orderId === failAuditFor) {
+          // PostgreSQL rejects an admin event with no adminId.
+          return query({ ...args, data: { ...args.data, adminId: null } });
+        }
+        return query(args);
+      },
+    },
+  } });
   const api = await start(t, httpDb);
 
   const originalStorage = process.env.RECEIPT_STORAGE_DIR;
@@ -103,14 +115,14 @@ test("verificación bancaria, incidencias y cancelación con Express y PostgreSQ
 
   const [admin, secondAdmin] = await Promise.all([login("pagos-demo"), login("revision-demo")]);
 
-  async function makeOrder(label, paymentStatus = "under_review", orderStatus = "pending") {
+  async function makeOrder(label, paymentStatus = "under_review", orderStatus = "pending", requestedFor = new Date()) {
     const token = randomBytes(32).toString("base64url");
     const order = await db.order.create({ data: {
       publicId: `PM-${label}`,
       trackingTokenHash: createHash("sha256").update(token).digest("hex"),
       universityId: university.id,
       customerName: "Cliente de prueba", customerPhone: "70000000", deliveryReference: "Entrada",
-      requestedFor: new Date(), orderStatus, foodTotalMinor,
+      requestedFor, orderStatus, foodTotalMinor,
       ...(paymentStatus && { payment: { create: { paymentStatus } } }),
       auditEvents: { create: { actorType: "customer", eventType: "order_created", entityType: "order", toStatus: "pending" } },
     } });
@@ -121,7 +133,24 @@ test("verificación bancaria, incidencias y cancelación con Express y PostgreSQ
   const changeStatus = (order, input = cancel, actor = admin) => patch(api, order.id, "status", actor.cookie, input);
   const queue = async (query) => json(await api(`/admin/orders?${query}`, { headers: { Cookie: admin.cookie } }), 200);
   const paymentOf = ({ id }) => db.payment.findUniqueOrThrow({ where: { orderId: id } });
-  const adminEvents = ({ id }) => db.auditEvent.findMany({ where: { orderId: id, actorType: "admin" } });
+  const adminEvents = ({ id }) => db.auditEvent.findMany({
+    where: { orderId: id, actorType: "admin" }, orderBy: [{ occurredAt: "asc" }, { id: "asc" }],
+  });
+  const statusOf = async ({ id }) => (await db.order.findUniqueOrThrow({ where: { id } })).orderStatus;
+
+  async function assertStatusConflict(order, input) {
+    const readState = () => db.order.findUniqueOrThrow({
+      where: { id: order.id },
+      select: {
+        orderStatus: true,
+        payment: { select: { paymentStatus: true } },
+        auditEvents: { select: { id: true }, orderBy: { id: "asc" } },
+      },
+    });
+    const before = await readState();
+    assert.equal((await json(await changeStatus(order, input), 409)).error.code, "CONFLICT");
+    assert.deepEqual(await readState(), before);
+  }
 
   async function overlap(order, startFirst, commitFirst) {
     const entered = Promise.withResolvers();
@@ -165,9 +194,11 @@ test("verificación bancaria, incidencias y cancelación con Express y PostgreSQ
   });
 
   await t.test("verifica solo una vez, conserva el pedido y rechaza una referencia asignada a otro pedido", async () => {
-    const order = await makeOrder("VERIFICACION", "under_review", "scheduled");
-    const expected = { publicId: order.publicId, orderStatus: "scheduled", paymentStatus: "verified" };
+    const order = await makeOrder("VERIFICACION", "under_review", "pending", new Date(Date.now() + 60_000));
+    const expected = { publicId: order.publicId, orderStatus: "pending", paymentStatus: "verified" };
+    await assertStatusConflict(order, { orderStatus: "scheduled" });
     assert.deepEqual(await json(await changePayment(order, { ...verify("  ABONO-1  "), adminId: secondAdmin.id }), 200), expected);
+    assert.equal(await statusOf(order), "pending");
     const payment = await paymentOf(order);
     const [event] = await adminEvents(order);
     assert.equal(payment.verifiedBy, admin.id);
@@ -180,16 +211,177 @@ test("verificación bancaria, incidencias y cancelación con Express y PostgreSQ
     assert.deepEqual(event.occurredAt, payment.verifiedAt);
     assert.deepEqual(event.details, { creditedAmountMinor: foodTotalMinor, bankReference: "ABONO-1" });
 
-    assert.deepEqual(await json(await changePayment(order, verify("ABONO-1"), secondAdmin), 200), expected);
+    const scheduled = { ...expected, orderStatus: "scheduled" };
+    assert.deepEqual(await json(await changeStatus(order, { orderStatus: "scheduled" }), 200), scheduled);
+    const events = await adminEvents(order);
+    assert.equal(events.length, 2);
+    const schedulingEvent = events.find(({ entityType }) => entityType === "order");
+    assert.equal(schedulingEvent.eventType, "order_status_changed");
+    assert.equal(schedulingEvent.fromStatus, "pending");
+    assert.equal(schedulingEvent.toStatus, "scheduled");
+    assert.equal(schedulingEvent.adminId, admin.id);
+    await assertStatusConflict(order, { orderStatus: "scheduled" });
+    assert.deepEqual(await json(await changePayment(order, verify("ABONO-1"), secondAdmin), 200), scheduled);
     await json(await changePayment(order, verify("OTRO-ABONO")), 409);
     assert.deepEqual(await paymentOf(order), payment);
-    assert.deepEqual(await adminEvents(order), [event]);
+    assert.equal(await statusOf(order), "scheduled");
+    assert.deepEqual(await adminEvents(order), events);
 
     const other = await makeOrder("REFERENCIA-DUPLICADA");
     const { error } = await json(await changePayment(other, verify("ABONO-1")), 409);
     assert.match(error.message, /referencia bancaria/);
     assert.equal((await paymentOf(other)).paymentStatus, "under_review");
     assert.deepEqual(await adminEvents(other), []);
+  });
+
+  for (const [label, description, offset] of [
+    ["PASADO", "anterior al reloj del servidor", -1],
+    ["IGUAL", "exactamente igual al reloj del servidor", 0],
+  ]) {
+    await t.test(`rechaza programar con requestedFor ${description} y pago verificado`, async (t) => {
+      const now = Date.now();
+      t.mock.timers.enable({ apis: ["Date"], now });
+      const requestedFor = new Date(now + offset);
+      const order = await makeOrder(label, "under_review", "pending", requestedFor);
+      assert.deepEqual(order.requestedFor, requestedFor);
+      assert.deepEqual(await json(await changePayment(order, verify()), 200), {
+        publicId: order.publicId, orderStatus: "pending", paymentStatus: "verified",
+      });
+      await assertStatusConflict(order, { orderStatus: "scheduled" });
+    });
+  }
+
+  await t.test("rechaza iniciar preparación cuando el pago está en under_review", async () => {
+    const order = await makeOrder("PREPARACION-IMPAGA", "under_review", "pending", new Date(Date.now() + 60_000));
+    assert.equal(await statusOf(order), "pending");
+    assert.equal((await paymentOf(order)).paymentStatus, "under_review");
+    await assertStatusConflict(order, { orderStatus: "preparing" });
+  });
+
+  await t.test("rechaza despachar un pedido listo con pago verificado y sin método de entrega", async () => {
+    const order = await makeOrder("DESPACHO-SIN-ENTREGA");
+    await json(await changePayment(order, verify()), 200);
+    await json(await changeStatus(order, { orderStatus: "preparing" }), 200);
+    assert.deepEqual(await json(await changeStatus(order, { orderStatus: "ready" }), 200), {
+      publicId: order.publicId, orderStatus: "ready", paymentStatus: "verified",
+    });
+    const delivery = () => db.delivery.findUnique({ where: { orderId: order.id } });
+    assert.equal(await delivery(), null);
+    await assertStatusConflict(order, { orderStatus: "on_the_way" });
+    assert.equal(await delivery(), null);
+  });
+
+  await t.test("preparar con pago verificado es manual antes y después de requestedFor", async (t) => {
+    const now = Date.now();
+    t.mock.timers.enable({ apis: ["Date"], now });
+    for (const [label, offset, schedule, prepareAfterRequestedFor] of [
+      ["PASADO-DIRECTO", -1, false],
+      ["FUTURO-DIRECTO", 60_000, false],
+      ["PROGRAMADO-ANTES", 60_000, true],
+      ["PROGRAMADO-DESPUES", 60_000, true, true],
+    ]) {
+      t.mock.timers.setTime(now);
+      const order = await makeOrder(label, "under_review", "pending", new Date(now + offset));
+      const expected = { publicId: order.publicId, orderStatus: "pending", paymentStatus: "verified" };
+      assert.deepEqual(await json(await changePayment(order, verify()), 200), expected);
+
+      if (schedule) {
+        assert.deepEqual(await json(await changeStatus(order, { orderStatus: "scheduled" }), 200), {
+          ...expected, orderStatus: "scheduled",
+        });
+      }
+      if (prepareAfterRequestedFor) t.mock.timers.setTime(now + offset + 1);
+      assert.equal(await statusOf(order), schedule ? "scheduled" : "pending");
+      assert.deepEqual(await json(await changeStatus(order, { orderStatus: "preparing" }), 200), {
+        ...expected, orderStatus: "preparing",
+      });
+    }
+  });
+
+  await t.test("avanza un paso a la vez y despacha solo con una entrega persistida", async () => {
+    const order = await makeOrder("COCINA-ENTREGA");
+    await json(await changePayment(order, verify()), 200);
+    const startedAt = Date.now();
+    const advance = async (orderStatus, input = {}) => {
+      assert.deepEqual(await json(await changeStatus(order, { orderStatus, ...input }, secondAdmin), 200), {
+        publicId: order.publicId, orderStatus, paymentStatus: "verified",
+      });
+      assert.equal(await statusOf(order), orderStatus);
+    };
+
+    await advance("preparing", { adminId: admin.id });
+    await assertStatusConflict(order, { orderStatus: "preparing" });
+    await assertStatusConflict(order, { orderStatus: "on_the_way" });
+    await advance("ready");
+    for (const field of ["method", "deliveryMethod"]) {
+      const { error } = await json(await changeStatus(order, { orderStatus: "on_the_way", [field]: "external" }), 422);
+      assert.equal(error.code, "VALIDATION_ERROR");
+      assert.deepEqual(error.details.map((detail) => detail.field), [field]);
+    }
+    const delivery = () => db.delivery.findUnique({ where: { orderId: order.id } });
+    assert.equal(await statusOf(order), "ready");
+    assert.equal(await delivery(), null);
+    const walking = await db.delivery.create({ data: { orderId: order.id, method: "walking" } });
+    await assertStatusConflict(order, { orderStatus: "delivered" });
+    assert.equal((await json(await patch(api, order.id, "status", admin.cookie, { orderStatus: "on_the_way" },
+      "http://localhost:5174"), 403)).error.code, "ADMIN_ORIGIN_FORBIDDEN");
+    assert.equal(await statusOf(order), "ready");
+    await advance("on_the_way");
+    assert.deepEqual(await delivery(), walking);
+    await advance("delivered");
+    assert.equal((await paymentOf(order)).paymentStatus, "verified");
+    await assertStatusConflict(order, { orderStatus: "delivered" });
+    await assertStatusConflict(order, { orderStatus: "preparing" });
+    await assertStatusConflict(order, cancel);
+
+    const transitions = [
+      ["pending", "preparing"], ["preparing", "ready"], ["ready", "on_the_way"], ["on_the_way", "delivered"],
+    ];
+    const events = (await adminEvents(order)).filter(({ entityType }) => entityType === "order");
+    assert.equal(events.length, transitions.length);
+    for (const [fromStatus, toStatus] of transitions) {
+      const event = events.find((row) => row.toStatus === toStatus);
+      assert.equal(event.eventType, "order_status_changed");
+      assert.equal(event.fromStatus, fromStatus);
+      assert.equal(event.adminId, secondAdmin.id);
+      assert.ok(startedAt <= event.occurredAt.getTime() && event.occurredAt.getTime() <= Date.now());
+    }
+
+    const external = await makeOrder("ENTREGA-EXTERNA", "under_review", "ready");
+    await json(await changePayment(external, verify()), 200);
+    await db.delivery.create({ data: { orderId: external.id, method: "external" } });
+    assert.equal((await json(await changeStatus(external, { orderStatus: "on_the_way" }), 200)).orderStatus, "on_the_way");
+  });
+
+  await t.test("un fallo de PostgreSQL al guardar el evento revierte el cambio de estado", async () => {
+    const order = await makeOrder("AUDITORIA-REVERTIDA");
+    await json(await changePayment(order, verify()), 200);
+    const before = await adminEvents(order);
+    const payment = await paymentOf(order);
+    failAuditFor = order.id;
+    try {
+      assert.equal((await json(await changeStatus(order, { orderStatus: "preparing" }), 500)).error.code, "INTERNAL_ERROR");
+    } finally {
+      failAuditFor = undefined;
+    }
+    assert.equal(await statusOf(order), "pending");
+    assert.deepEqual(await paymentOf(order), payment);
+    assert.deepEqual(await adminEvents(order), before);
+    await json(await changeStatus(order, { orderStatus: "preparing" }), 200);
+  });
+
+  await t.test("dos avances concurrentes al mismo estado generan un solo evento", async () => {
+    const order = await makeOrder("AVANCE-CONCURRENTE");
+    await json(await changePayment(order, verify()), 200);
+    const preparing = { orderStatus: "preparing" };
+    const response = await overlap(order, () => changeStatus(order, preparing, secondAdmin), async () => {
+      await json(await changeStatus(order, preparing), 200);
+    });
+    await json(response, 409);
+    assert.equal(await statusOf(order), "preparing");
+    const events = (await adminEvents(order)).filter(({ entityType }) => entityType === "order");
+    assert.equal(events.length, 1);
+    assert.equal(events[0].adminId, admin.id);
   });
 
   await t.test("marca y reabre una incidencia con motivo y verifica un abono sin referencia", async () => {
@@ -257,6 +449,7 @@ test("verificación bancaria, incidencias y cancelación con Express y PostgreSQ
       publicId: order.publicId, orderStatus: "cancelled", paymentStatus: "pending",
     });
     await json(await changeStatus(order, { ...cancel, reason: "Otro motivo" }, secondAdmin), 409);
+    await assertStatusConflict(order, { orderStatus: "preparing" });
     const events = await adminEvents(order);
     assert.equal(events.length, 1);
     const [event] = events;
@@ -286,7 +479,6 @@ test("verificación bancaria, incidencias y cancelación con Express y PostgreSQ
     assert.equal(upload.orderStatus, "pending");
     await json(await changeStatus(order, { orderStatus: "preparing" }), 409);
     await json(await changePayment(order, verify("ABONO-CANCELADO")), 200);
-    await json(await changeStatus(order, { orderStatus: "preparing" }), 409);
     const original = await paymentOf(order);
     const before = await queue("view=active");
     const active = before.orders.find(({ id }) => id === order.id);
