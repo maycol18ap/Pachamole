@@ -3,22 +3,31 @@ import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { once } from "node:events";
 import test from "node:test";
 import { PrismaClient } from "@prisma/client";
+import express from "express";
 import app, { createApp } from "../src/app.js";
+import { handleApiError, ValidationError } from "../src/middleware/api-errors.js";
+import { changeOrderStatus } from "../src/modules/admin/admin-order-changes.js";
+import { createOrderSchedule } from "../src/modules/orders/order-schedule.js";
+import { createOrdersRouter } from "../src/modules/orders/orders.routes.js";
 
 async function withOrders(application, check) {
   const server = application.listen(0, "127.0.0.1");
   await once(server, "listening");
-  const url = `http://127.0.0.1:${server.address().port}/api/orders`;
+  const url = `http://127.0.0.1:${server.address().port}/api`;
+  const request = (path, options) => fetch(`${url}${path}`, { signal: AbortSignal.timeout(5000), ...options });
   try {
-    await check((body, key) => fetch(url, {
+    await check((body, key) => request("/orders", {
       method: "POST",
       headers: { "Content-Type": "application/json", ...(key ? { "Idempotency-Key": key } : {}) },
       body: JSON.stringify(body),
-      signal: AbortSignal.timeout(5000),
-    }), (token) => fetch(`${url}/track/${token}`, { signal: AbortSignal.timeout(5000) }));
+    }), (token) => request(`/orders/track/${token}`), (query = "") => request(`/slots${query}`));
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }
+}
+
+function scheduledApp(db, now, env = {}) {
+  return express().use("/api", express.json(), createOrdersRouter(db, now, createOrderSchedule(env)), handleApiError);
 }
 
 function makeOrder(productId = randomUUID()) {
@@ -38,12 +47,85 @@ test("el registro exige clave UUID v4 y UUID de producto sin consultar la base",
       [makeOrder(), undefined, "Idempotency-Key"],
       [makeOrder(), "clave-corta", "Idempotency-Key"],
       [makeOrder("producto_1"), randomUUID(), "items[0].productId"],
+      [{ ...makeOrder(), requestedFor: "2030-01-02T11:00:00" }, randomUUID(), "requestedFor"],
     ]) {
       const response = await post(body, key);
       assert.equal(response.status, 422);
       assert.equal((await response.json()).error.details[0].field, field);
     }
   });
+});
+
+test("la consulta de franjas exige una única fecha válida y distingue una fecha sin franjas", async () => {
+  await withOrders(createApp(undefined, {}), async (_post, _track, slots) => {
+    for (const query of ["", "?date=", "?date=2026-02-29", "?date=2026-12-4", "?date=2030-01-02&date=2030-01-03"]) {
+      const response = await slots(query);
+      assert.equal(response.status, 422, query);
+      const { error } = await response.json();
+      assert.equal(error.code, "VALIDATION_ERROR");
+      assert.equal(error.details[0].field, "date");
+    }
+    const response = await slots("?date=2024-02-29");
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get("Cache-Control"), "no-store");
+    assert.deepEqual(await response.json(), { date: "2024-02-29", timeZone: "America/La_Paz", slots: [] });
+  });
+});
+
+test("la apertura, el cierre y la anticipación usan la hora boliviana con otra zona de proceso", async (t) => {
+  const originalZone = process.env.TZ;
+  process.env.TZ = "Pacific/Kiritimati";
+  t.after(() => {
+    if (originalZone === undefined) delete process.env.TZ;
+    else process.env.TZ = originalZone;
+  });
+  assert.equal(new Date("2026-12-04T14:30:00Z").getDate(), 5);
+  const schedule = createOrderSchedule({});
+  let now = Date.parse("2026-12-04T14:30:00Z");
+  const opens = "2026-12-04T11:00:00-04:00";
+  const db = { order: { findMany: async () => [] } };
+  assert.equal(schedule.requireSlot(new Date(opens), now).start, Date.parse(opens));
+  assert.equal(schedule.requireSlot(new Date("2026-12-05T01:30:00Z"), now).end, Date.parse("2026-12-04T22:00:00-04:00"));
+  for (const time of ["10:30:00", "11:12:00", "11:30:00.001", "22:00:00", "23:00:00"]) {
+    assert.throws(() => schedule.requireSlot(new Date(`2026-12-04T${time}-04:00`), now), ValidationError);
+  }
+
+  await withOrders(scheduledApp(db, () => now), async (_post, _track, slots) => {
+    const response = await slots("?date=2026-12-04");
+    assert.equal(response.status, 200);
+    const data = await response.json();
+    assert.equal(data.timeZone, "America/La_Paz");
+    assert.equal(data.slots.length, 22);
+    assert.deepEqual(data.slots[0], { requestedFor: opens });
+    assert.deepEqual(data.slots.at(-1), { requestedFor: "2026-12-04T21:30:00-04:00" });
+
+    now += 1;
+    assert.throws(() => schedule.requireSlot(new Date(opens), now), ValidationError);
+    const later = await slots("?date=2026-12-04");
+    assert.equal((await later.json()).slots[0].requestedFor, "2026-12-04T11:30:00-04:00");
+  });
+});
+
+test("la configuración permite un horario distinto y valida sus límites", async () => {
+  const schedule = createOrderSchedule({
+    ORDER_OPEN_TIME: "11:15", ORDER_CLOSE_TIME: "12:00", ORDER_SLOT_INTERVAL_MINUTES: "20",
+    ORDER_MIN_NOTICE_MINUTES: "0", ORDER_SLOT_CAPACITY: "2",
+  });
+  const date = "2026-12-04";
+  const now = Date.parse(`${date}T11:15:00-04:00`);
+  assert.throws(() => schedule.requireSlot(new Date(now), now), ValidationError);
+  assert.equal(schedule.capacity, 2);
+  assert.deepEqual(await schedule.availableSlots({ order: { findMany: async () => [] } }, date, now), [
+    { requestedFor: `${date}T11:35:00-04:00` }, { requestedFor: `${date}T11:55:00-04:00` },
+  ]);
+  assert.deepEqual(schedule.requireSlot(new Date(`${date}T11:55:00-04:00`), now), {
+    start: Date.parse(`${date}T11:55:00-04:00`), end: Date.parse(`${date}T12:00:00-04:00`),
+  });
+  assert.throws(() => createOrderSchedule({ ORDER_OPEN_TIME: "9:00" }), /ORDER_OPEN_TIME/);
+  assert.throws(() => createOrderSchedule({ ORDER_CLOSE_TIME: "11:00" }), /ORDER_CLOSE_TIME/);
+  assert.throws(() => createOrderSchedule({ ORDER_SLOT_INTERVAL_MINUTES: "0" }), /ORDER_SLOT_INTERVAL_MINUTES/);
+  assert.throws(() => createOrderSchedule({ ORDER_MIN_NOTICE_MINUTES: "1.5" }), /ORDER_MIN_NOTICE_MINUTES/);
+  assert.throws(() => createOrderSchedule({ ORDER_SLOT_CAPACITY: "0" }), /ORDER_SLOT_CAPACITY/);
 });
 
 test("el registro limita solicitudes por IP antes de entrar a la transacción", async () => {
@@ -98,9 +180,11 @@ test("el seguimiento limita consultas por IP y evita guardar el resultado en cac
 });
 
 const databaseUrl = process.env.PACHAMOLE_ORDERS_TEST_DATABASE_URL;
-test("el registro guarda el precio real y un solo pedido ante reintentos concurrentes", {
+const databaseTest = {
   skip: !databaseUrl && "Define PACHAMOLE_ORDERS_TEST_DATABASE_URL con una base local descartable y migrada",
-}, async (t) => {
+};
+
+async function orderFixture(t) {
   const url = new URL(databaseUrl);
   assert.ok(
     ["127.0.0.1", "localhost", "[::1]"].includes(url.hostname) &&
@@ -110,14 +194,22 @@ test("el registro guarda el precio real y un solo pedido ante reintentos concurr
   );
   const db = new PrismaClient({ datasourceUrl: databaseUrl });
   t.after(() => db.$disconnect());
-  await db.university.upsert({ where: { slug: "udi" }, create: { slug: "udi", name: "UDI" }, update: {} });
+  const university = await db.university.upsert({ where: { slug: "udi" }, create: { slug: "udi", name: "UDI" }, update: {} });
   const category = await db.category.create({ data: { slug: randomUUID(), name: "Categoría de prueba" } });
   const product = await db.product.create({
     data: { categoryId: category.id, name: "Producto de prueba", priceMinor: 1400, active: true, available: true },
   });
+  const { _max } = await db.order.aggregate({ _max: { requestedFor: true } });
+  const date = new Date(Math.max(Date.now(), _max.requestedFor?.getTime() ?? 0) + 2 * 86_400_000).toISOString().slice(0, 10);
+  return { db, university, product, date };
+}
+
+test("el registro guarda el precio real y un solo pedido ante reintentos concurrentes", databaseTest, async (t) => {
+  const { db, product, date } = await orderFixture(t);
   const key = randomUUID();
   const body = {
     ...makeOrder(product.id),
+    requestedFor: `${date}T12:00:00-04:00`,
     foodTotalMinor: 2,
     orderStatus: "delivered",
     items: [{ productId: product.id, quantity: 1, unitPriceMinor: 1 }, { productId: product.id, quantity: 1 }],
@@ -182,5 +274,90 @@ test("el registro guarda el precio real y un solo pedido ante reintentos concurr
     assert.equal(closed.status, 422);
     await closed.json();
     assert.equal(await db.order.count({ where: { items: { some: { productId: product.id } } } }), 1);
+  });
+});
+
+test("PostgreSQL confirma un solo último cupo, conserva reintentos y libera cancelaciones", databaseTest, async (t) => {
+  const { db, university, product, date } = await orderFixture(t);
+  const requestedFor = `${date}T11:00:00-04:00`;
+  const slotStart = Date.parse(requestedFor);
+  const previousDate = new Date(Date.parse(`${date}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
+  const afterHours = `${previousDate}T23:00:00-04:00`;
+  let now = Date.parse(afterHours);
+  const body = { ...makeOrder(product.id), requestedFor };
+  await db.order.create({ data: {
+    universityId: university.id, publicId: randomUUID(), trackingTokenHash: randomUUID(),
+    customerName: "Pedido anterior", customerPhone: "70000000", deliveryReference: "Entrada de prueba",
+    requestedFor: new Date(`${date}T11:10:00-04:00`), foodTotalMinor: 1400,
+  } });
+
+  let readsOfLastSlot = 0;
+  const bothRead = Promise.withResolvers();
+  const concurrentDb = db.$extends({ query: { order: { async count({ args, query }) {
+    const occupied = await query(args);
+    // Coordina ambas lecturas antes de permitir que se inserte el primer pedido.
+    if (args.where.requestedFor.gte.getTime() === slotStart && occupied === 1 && readsOfLastSlot < 2) {
+      if (++readsOfLastSlot === 2) bothRead.resolve();
+      await bothRead.promise;
+    }
+    return occupied;
+  } } } });
+  const readCounts = () => db.$transaction([
+    db.order.count(), db.orderItem.count(), db.payment.count(), db.auditEvent.count(), db.orderIdempotency.count(),
+  ]);
+  const settings = { ORDER_CLOSE_TIME: "11:30", ORDER_SLOT_CAPACITY: "2" };
+
+  await withOrders(scheduledApp(concurrentDb, () => now, settings), async (post, _track, slots) => {
+    const query = `?date=${date}`;
+    const before = await readCounts();
+    for (const invalidSlot of [afterHours, `${date}T11:30:00-04:00`, `${date}T11:10:00-04:00`, "9999-12-31T23:59:59-23:59"]) {
+      const response = await post({ ...body, requestedFor: invalidSlot }, randomUUID());
+      assert.equal(response.status, 422);
+      assert.equal((await response.json()).error.details[0].field, "requestedFor");
+    }
+    assert.deepEqual(await readCounts(), before);
+    assert.deepEqual((await (await slots(query)).json()).slots, [{ requestedFor }]);
+
+    const keys = [randomUUID(), randomUUID()];
+    const results = await Promise.all(keys.map(async (key) => {
+      const response = await post(body, key);
+      return { key, status: response.status, data: await response.json() };
+    }));
+    assert.equal(readsOfLastSlot, 2);
+    assert.deepEqual(results.map(({ status }) => status).sort(), [201, 409]);
+    const winner = results.find(({ status }) => status === 201);
+    const loser = results.find(({ status }) => status === 409);
+    assert.equal(winner.data.orderStatus, "pending");
+    assert.equal(winner.data.paymentStatus, "pending");
+    assert.deepEqual(loser.data.error, { code: "CONFLICT", message: "La franja elegida ya no tiene cupo." });
+    const full = await slots(query);
+    assert.equal(full.status, 200);
+    assert.deepEqual((await full.json()).slots, []);
+    const replayFull = await post(body, winner.key);
+    assert.equal(replayFull.status, 201);
+    assert.deepEqual(await replayFull.json(), winner.data);
+
+    now = Date.parse(`${date}T23:00:00-04:00`);
+    const replayAfterClosing = await post(body, winner.key);
+    assert.equal(replayAfterClosing.status, 201);
+    assert.deepEqual(await replayAfterClosing.json(), winner.data);
+    const newAfterClosing = await post(body, randomUUID());
+    assert.equal(newAfterClosing.status, 422);
+    assert.equal((await newAfterClosing.json()).error.details[0].field, "requestedFor");
+    const changed = await post({ ...body, notes: "Cuerpo distinto" }, winner.key);
+    assert.equal(changed.status, 409);
+    assert.match((await changed.json()).error.message, /idempotencia/);
+    assert.deepEqual(await readCounts(), before.map((count) => count + 1));
+
+    const saved = await db.order.findUniqueOrThrow({ where: { publicId: winner.data.publicId } });
+    const admin = await db.admin.create({ data: { active: true } });
+    await changeOrderStatus(db, saved.id, admin.id, { orderStatus: "cancelled", reason: "Cancelación de prueba" });
+    assert.equal(await db.auditEvent.count({ where: { orderId: saved.id, eventType: "order_cancelled" } }), 1);
+    now = Date.parse(`${date}T10:30:00-04:00`);
+    assert.deepEqual((await (await slots(query)).json()).slots, [{ requestedFor }]);
+    const replacement = await post(body, loser.key);
+    assert.equal(replacement.status, 201);
+    await replacement.json();
+    assert.equal(await db.order.count({ where: { requestedFor: { gte: new Date(slotStart), lt: new Date(slotStart + 30 * 60_000) } } }), 3);
   });
 });
