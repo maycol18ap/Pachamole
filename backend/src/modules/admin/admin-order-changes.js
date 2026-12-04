@@ -1,4 +1,4 @@
-import { OrderStatus, PaymentStatus } from "@prisma/client";
+import { DeliveryMethod, OrderStatus, PaymentStatus } from "@prisma/client";
 import { OrderConflictError } from "../orders/orders.service.js";
 
 async function changeOrder(db, id, change) {
@@ -10,7 +10,7 @@ async function changeOrder(db, id, change) {
         const order = await tx.order.findUnique({
           where: { id },
           select: {
-            publicId: true, orderStatus: true, foodTotalMinor: true,
+            publicId: true, orderStatus: true, foodTotalMinor: true, requestedFor: true,
             payment: { select: { paymentStatus: true, creditedAmountMinor: true, bankReference: true } },
           },
         });
@@ -94,25 +94,52 @@ export function changePayment(db, id, adminId, input) {
   });
 }
 
-export function cancelOrder(db, id, adminId, input) {
+const orderTransitionSources = {
+  [OrderStatus.scheduled]: [OrderStatus.pending],
+  [OrderStatus.preparing]: [OrderStatus.pending, OrderStatus.scheduled],
+  [OrderStatus.ready]: [OrderStatus.preparing],
+  [OrderStatus.on_the_way]: [OrderStatus.ready],
+  [OrderStatus.delivered]: [OrderStatus.on_the_way],
+};
+
+export function changeOrderStatus(db, id, adminId, input) {
   return changeOrder(db, id, async (tx, order) => {
-    if (input.orderStatus !== OrderStatus.cancelled || !isOpen(order.orderStatus)) {
+    const { orderStatus } = input;
+    const fromStatus = order.orderStatus;
+    const cancelling = orderStatus === OrderStatus.cancelled;
+    const allowed = cancelling ? isOpen(fromStatus) : orderTransitionSources[orderStatus]?.includes(fromStatus);
+    if (!allowed) {
       throw new OrderConflictError("El estado del pedido impide esta operación.");
     }
 
-    const orderStatus = OrderStatus.cancelled;
-    const reason = input.reason.trim();
     let paymentStatus = order.payment?.paymentStatus ?? null;
+    const occurredAt = new Date();
+    if ((orderStatus === OrderStatus.scheduled || orderStatus === OrderStatus.preparing) &&
+        paymentStatus !== PaymentStatus.verified) {
+      throw new OrderConflictError("El pago debe estar verificado.");
+    }
+    if (orderStatus === OrderStatus.scheduled && order.requestedFor <= occurredAt) {
+      throw new OrderConflictError("La fecha solicitada debe ser futura para programar el pedido.");
+    }
+    if (orderStatus === OrderStatus.on_the_way) {
+      const delivery = await tx.delivery.findUnique({ where: { orderId: id }, select: { method: true } });
+      if (delivery?.method !== DeliveryMethod.walking && delivery?.method !== DeliveryMethod.external) {
+        throw new OrderConflictError("El pedido requiere un método de entrega antes del despacho.");
+      }
+    }
+
+    const reason = cancelling ? input.reason.trim() : undefined;
     await tx.order.update({ where: { id }, data: { orderStatus } });
     await recordChange(tx, id, adminId, {
-      entityType: "order", eventType: "order_cancelled", fromStatus: order.orderStatus, toStatus: orderStatus, reason,
+      entityType: "order", eventType: cancelling ? "order_cancelled" : "order_status_changed",
+      fromStatus, toStatus: orderStatus, reason, occurredAt,
     });
-    if (paymentStatus === PaymentStatus.verified) {
+    if (cancelling && paymentStatus === PaymentStatus.verified) {
       paymentStatus = PaymentStatus.refund_pending;
       await tx.payment.update({ where: { orderId: id }, data: { paymentStatus } });
       await recordChange(tx, id, adminId, {
         entityType: "payment", eventType: paymentEvents[paymentStatus], fromStatus: PaymentStatus.verified,
-        toStatus: paymentStatus, reason,
+        toStatus: paymentStatus, reason, occurredAt,
       });
     }
     return presentChange(order, orderStatus, paymentStatus);

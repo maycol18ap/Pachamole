@@ -6,7 +6,7 @@ import { isNonEmptyText, validateJsonObject } from "../../middleware/validation.
 import { MAX_DATABASE_INT } from "../orders/order-request.js";
 import { OrderConflictError } from "../orders/orders.service.js";
 import { loadReceiptFile } from "../orders/receipts.js";
-import { cancelOrder, changePayment } from "./admin-order-changes.js";
+import { changeOrderStatus, changePayment } from "./admin-order-changes.js";
 
 const terminalStatuses = [OrderStatus.cancelled, OrderStatus.delivered];
 const attentionStatuses = [PaymentStatus.issue, PaymentStatus.refund_pending];
@@ -121,11 +121,19 @@ const validatePayment = validateJsonObject(({ paymentStatus, creditedAmountMinor
   return details;
 });
 
-const validateOrderStatus = validateJsonObject(({ orderStatus, reason }) => {
+const validateOrderStatus = validateJsonObject((body) => {
+  const { orderStatus, reason } = body;
   if (!Object.values(OrderStatus).includes(orderStatus)) {
     return [{ field: "orderStatus", message: "Indica un estado de pedido válido." }];
   }
-  return orderStatus === OrderStatus.cancelled && !validText(reason, 500) ? [invalidReason] : [];
+  const details = [];
+  if (orderStatus === OrderStatus.cancelled && !validText(reason, 500)) details.push(invalidReason);
+  for (const field of ["method", "deliveryMethod"]) {
+    if (Object.hasOwn(body, field)) {
+      details.push({ field, message: "El método de entrega se define en una operación separada." });
+    }
+  }
+  return details;
 });
 
 function respondToOrderChange(db, change) {
@@ -179,7 +187,7 @@ export function createAdminOrdersRouter(db, parseJson) {
   });
 
   router.patch(/^\/[^/]+\/payment\/?$/i, parseJson, validatePayment, respondToOrderChange(db, changePayment));
-  router.patch(/^\/[^/]+\/status\/?$/i, parseJson, validateOrderStatus, respondToOrderChange(db, cancelOrder));
+  router.patch(/^\/[^/]+\/status\/?$/i, parseJson, validateOrderStatus, respondToOrderChange(db, changeOrderStatus));
 
   return router;
 }

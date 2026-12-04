@@ -289,19 +289,30 @@ Un UUID inválido, un pedido inexistente o uno que carece de pago devuelven `404
 
 ### PATCH /api/admin/orders/:id/status
 
-**Cancelación implementada en F4-06 (#47).** Usa la misma sesión, comprobación de origen y límite de JSON que los cambios de pago. Envía `orderStatus: "cancelled"` y un `reason` obligatorio de 1 a 500 caracteres, con las mismas reglas de texto que en `/payment`.
+**Cancelación implementada en F4-06 (#47) y flujo de cocina y entrega en F5-01 (#52).** Usa la misma sesión administrativa, comprobación de origen y límite de JSON que los cambios de pago. El cuerpo incluye `orderStatus` y, para cancelar, un `reason` obligatorio de 1 a 500 caracteres con las mismas reglas de texto que en `/payment`. Los campos `method` y `deliveryMethod` devuelven `422 VALIDATION_ERROR`. La selección del método corresponde al #54.
+
+| Estado vigente | `orderStatus` solicitado | Requisito |
+| --- | --- | --- |
+| `pending` | `scheduled` | Pago `verified` y `requestedFor` posterior al instante de la validación. |
+| `pending`, `scheduled` | `preparing` | Pago `verified`. Se puede iniciar antes, en el momento o después de `requestedFor`. |
+| `preparing` | `ready` | Acción administrativa al terminar la preparación. |
+| `ready` | `on_the_way` | El pedido ya tiene una fila `Delivery` con método `walking` o `external`. |
+| `on_the_way` | `delivered` | Acción administrativa al confirmar la entrega. |
+| `pending`, `scheduled`, `preparing`, `ready`, `on_the_way` | `cancelled` | Motivo obligatorio. |
+
+Todas las transiciones requieren una solicitud administrativa. Verificar el pago conserva el estado del pedido, incluso al repetir la misma verificación después de programarlo. La configuración de horario, anticipación, franjas y cupos corresponde al #53.
+
+Un requisito incumplido, una repetición, un salto de estado o cualquier cambio desde `delivered` o `cancelled` devuelve `409 CONFLICT`. Si falta la entrega al despachar, el pedido sigue `ready` y la entrega debe registrarse por separado. UUID inválidos o pedidos inexistentes devuelven `404 NOT_FOUND`. Campos inválidos devuelven `422 VALIDATION_ERROR`.
+
+**Respuesta.** `200 OK` con `publicId`, `orderStatus` y `paymentStatus`.
 
 ```json
-{"orderStatus":"cancelled","reason":"Incidencia de operación"}
+{"publicId":"PM-DEMO-001","orderStatus":"preparing","paymentStatus":"verified"}
 ```
 
-**Respuesta.** `200 OK` con `publicId`, `orderStatus` y `paymentStatus`. Se puede cancelar desde `pending`, `scheduled`, `preparing`, `ready` u `on_the_way`. El pedido sale de activos y permanece en historial con sus comprobantes y auditoría. Si el pago estaba `verified`, pasa a `refund_pending` en la misma transacción, conserva la evidencia y suma al aviso de atención. Administración gestiona el reembolso manualmente. Los demás estados de pago se conservan, incluido `issue`, que sigue contando en el aviso. Si el pedido carece de pago, `paymentStatus` es `null`.
+Al cancelar con un cuerpo como `{"orderStatus":"cancelled","reason":"Incidencia de operación"}`, el pedido sale de activos y permanece en historial con sus comprobantes y auditoría. Si el pago estaba `verified`, pasa a `refund_pending` en la misma transacción, conserva la evidencia y suma al aviso de atención. Administración gestiona el reembolso manualmente. Los demás estados de pago se conservan, incluido `issue`, que sigue contando en el aviso. Si el pedido carece de pago, `paymentStatus` es `null`.
 
-```json
-{"publicId":"PM-DEMO-001","orderStatus":"cancelled","paymentStatus":"refund_pending"}
-```
-
-Se audita la cancelación con actor y motivo. Si también cambia el pago, se guarda su evento en la misma transacción. UUID inválidos o pedidos inexistentes devuelven `404`. Campos inválidos devuelven `422`. Intentar cancelar un pedido `cancelled` o `delivered` devuelve `409`. Los cambios de cocina y despacho corresponden a F5-01. Por ahora, solicitar `preparing` u otro estado de pedido enumerado devuelve `409`.
+Express valida el estado vigente y guarda el cambio y su evento en una transacción. El evento `order_status_changed` o `order_cancelled` guarda `fromStatus`, `toStatus`, `adminId` de la sesión y `occurredAt`. La cancelación incluye el motivo y, si cambia el pago, su evento en esa transacción. Un conflicto o un error al guardar deja la operación sin cambios ni eventos nuevos.
 
 Ambos endpoints vuelven a leer los estados si PostgreSQL detecta un conflicto de serialización. Si la verificación se confirma primero, la cancelación deriva ese abono a `refund_pending`. Si se confirma primero la cancelación, solicitar `verified` devuelve `409`. El admin puede registrar el abono con `refund_pending`, su monto exacto, motivo y referencia disponible. Si persiste un conflicto concurrente tras tres intentos, Express devuelve `409` y el cliente puede consultar el estado vigente.
 
@@ -311,7 +322,6 @@ Cada ruta recibe JSON. El error `422` identifica campos inválidos. Las rutas co
 
 | Ruta prevista | Acceso y entrada | Respuesta de contrato |
 | --- | --- | --- |
-| `PATCH /api/admin/orders/:id/status` · F5-01 (cocina y despacho) | Admin con permiso de operación. Ejemplo `{"orderStatus":"preparing"}`. | `200`, p. ej. `{"publicId":"PM-DEMO-001","orderStatus":"preparing","paymentStatus":"verified"}`. Se devuelve `409` al intentar preparar con pago `under_review` y se conservan ambos estados. El despacho a `on_the_way` requiere método de entrega. |
 | `PATCH /api/admin/orders/:id/delivery` · F5-03 | Admin con permiso de coordinación. JSON `{"method":"external"}` o `{"method":"walking"}`. Campo opcional `coordinationNotes` de hasta 500 caracteres para notas operativas sin datos sensibles, cuya persistencia se implementará en F5-03. | `200`, p. ej. `{"publicId":"PM-DEMO-001","method":"external","coordinationNotes":null}`. La respuesta devuelve las notas persistidas o `null`. Elegir el método conserva el estado del pedido. La coordinación es manual. |
 
 ## POST y PATCH /api/admin/products
