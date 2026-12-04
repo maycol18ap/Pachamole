@@ -1,15 +1,22 @@
 import { Router } from "express";
 import { rateLimit } from "../../middleware/rate-limit.js";
 import { readOrderRequest, validateCreateOrder } from "./order-request.js";
+import { createOrderSchedule, ORDER_TIME_ZONE } from "./order-schedule.js";
 import { OrderConflictError, registerOrder } from "./orders.service.js";
 
-export function createOrdersRouter(db, now = Date.now) {
+export function createOrdersRouter(db, now = Date.now, schedule = createOrderSchedule()) {
   const router = Router();
+
+  router.get("/slots", async (req, res) => {
+    const { date } = req.query;
+    const slots = await schedule.availableSlots(db, date, now());
+    return res.set("Cache-Control", "no-store").json({ date, timeZone: ORDER_TIME_ZONE, slots });
+  });
 
   router.post("/orders", rateLimit(30), validateCreateOrder, async (req, res) => {
     const order = readOrderRequest(req);
     try {
-      const response = await registerOrder(db, order, now);
+      const response = await registerOrder(db, order, now, schedule);
       return res.set("Cache-Control", "no-store").status(201).json(response);
     } catch (error) {
       if (!(error instanceof OrderConflictError)) throw error;

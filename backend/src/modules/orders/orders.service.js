@@ -1,12 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { ValidationError } from "../../middleware/api-errors.js";
 import { MAX_DATABASE_INT } from "./order-request.js";
-
-const localHour = new Intl.DateTimeFormat("en-GB", {
-  timeZone: "America/La_Paz",
-  hour: "2-digit",
-  hourCycle: "h23",
-});
+import { occupiedOrders } from "./order-schedule.js";
 
 export class OrderConflictError extends Error {}
 
@@ -21,17 +16,12 @@ function replay(record, fingerprint) {
   return record.initialResponse;
 }
 
-async function createOrder(db, order, keyHash, fingerprint, now) {
+async function createOrder(db, order, keyHash, fingerprint, now, schedule) {
   const previous = await db.orderIdempotency.findUnique({ where: { keyHash } });
   if (previous) return replay(previous, fingerprint);
 
   const requestedFor = new Date(order.requestedFor);
-  const hour = Number(localHour.format(requestedFor));
-  if (requestedFor <= now() || hour < 11 || hour >= 22) {
-    throw new ValidationError([{
-      field: "requestedFor", message: "Usa una fecha futura dentro del horario de 11:00 a 22:00 (Bolivia).",
-    }]);
-  }
+  const { start, end } = schedule.requireSlot(requestedFor, now());
   const university = await db.university.findUnique({ where: { slug: order.universityId }, select: { id: true } });
   if (!university) {
     throw new ValidationError([{ field: "universityId", message: "La universidad no está habilitada." }]);
@@ -56,6 +46,11 @@ async function createOrder(db, order, keyHash, fingerprint, now) {
     return { productId, quantity, productNameSnapshot: product.name, unitPriceMinor: product.priceMinor, lineTotalMinor };
   });
 
+  // La lectura del rango y la escritura comparten la transacción serializable.
+  if (await db.order.count({ where: occupiedOrders(start, end) }) >= schedule.capacity) {
+    throw new OrderConflictError("La franja elegida ya no tiene cupo.");
+  }
+
   const trackingToken = randomBytes(32).toString("base64url");
   const response = {
     publicId: `PM-${randomBytes(9).toString("hex").toUpperCase()}`,
@@ -79,13 +74,13 @@ async function createOrder(db, order, keyHash, fingerprint, now) {
   return response;
 }
 
-export async function registerOrder(db, { key, normalized }, now) {
+export async function registerOrder(db, { key, normalized }, now, schedule) {
   const keyHash = sha256(key);
   const fingerprint = sha256(JSON.stringify(normalized));
   for (let attempt = 0; attempt < 3; attempt++) {
     try {
       return await db.$transaction(
-        (transaction) => createOrder(transaction, normalized, keyHash, fingerprint, now),
+        (transaction) => createOrder(transaction, normalized, keyHash, fingerprint, now, schedule),
         { isolationLevel: "Serializable" },
       );
     } catch (error) {

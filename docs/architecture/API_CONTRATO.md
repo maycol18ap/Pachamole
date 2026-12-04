@@ -117,11 +117,11 @@ El registro de pedidos usa el mismo formato para `409 CONFLICT` y `429 RATE_LIMI
 {"universities":[{"universityId":"udi","name":"UDI"},{"universityId":"univalle","name":"Univalle"},{"universityId":"ucebol","name":"UCEBOL"}]}
 ```
 
-En `#/checkout`, React limita la selección a los destinos recibidos. La fecha y hora se interpretan en `America/La_Paz`. Deben ser futuras, desde las 11:00 inclusive hasta las 22:00 exclusive. React prepara `requestedFor` con segundos y desfase explícito, junto con los datos de contacto y los ítems del carrito, para la revisión del #30.
+En `#/checkout`, React limita la selección a los destinos recibidos. La integración de la fecha y hora con la disponibilidad del backend se describe en [la consulta de franjas](#get-apislotsdateyyyy-mm-dd).
 
 ## POST /api/orders
 
-**Implementado en F3-03 (#29).** Acceso público sin cuenta. Entrada `application/json` y cabecera obligatoria `Idempotency-Key` con un UUID v4 aleatorio por intento. React puede generarla con `crypto.randomUUID()` y reutilizarla al reenviar el mismo intento. Express detecta los reintentos antes de volver a comprobar precios, disponibilidad u horario.
+**Implementado en F3-03 (#29) y ampliado en F5-02 (#53).** Acceso público sin cuenta. Entrada `application/json` y cabecera obligatoria `Idempotency-Key` con un UUID v4 aleatorio por intento. React puede generarla con `crypto.randomUUID()` y reutilizarla al reenviar el mismo intento. Después de validar y normalizar la entrada, Express comprueba la idempotencia antes de evaluar nuevamente el horario, la anticipación, el catálogo o el cupo.
 
 El registro admite hasta 30 solicitudes por minuto por IP en cada proceso. Al superar el límite devuelve `429 RATE_LIMITED` y `Retry-After`. En un despliegue con proxy o varias instancias, el límite requiere configuración de IP de confianza y coordinación en la capa de entrada.
 
@@ -145,10 +145,10 @@ Idempotency-Key: d5f776a8-d3d6-4ca2-8904-372ea49083cf
 | `customer` | Objeto requerido. `name` es texto no vacío de hasta 100 caracteres. `phone` es una cadena de ocho dígitos. |
 | `universityId` | Uno de `udi`, `univalle`, `ucebol`. El destino debe estar cargado en PostgreSQL. |
 | `deliveryReference`, `notes` | Referencia no vacía de hasta 200 caracteres. Observaciones opcionales de hasta 500 caracteres. |
-| `requestedFor` | Fecha futura válida con hora, segundos y `Z` o desfase explícito, entre las 11:00 inclusive y las 22:00 exclusive en `America/La_Paz`. F5-02 añadirá franjas, tiempos de preparación y capacidad configurables. |
+| `requestedFor` | Fecha futura válida con hora, segundos y `Z` o desfase explícito. Express normaliza el instante a milisegundos. Debe coincidir con el inicio de una franja en `America/La_Paz` y cumplir la anticipación mínima. Usa el valor devuelto por [la consulta de franjas](#get-apislotsdateyyyy-mm-dd). |
 | `items` | Lista no vacía. Cada `productId` es el UUID devuelto por el catálogo y cada `quantity` es un entero seguro mayor que cero. Express consolida UUID repetidos y valida los límites de cantidades e importes antes de persistir. |
 
-La ruta exige UUID en los ítems, verifica la fecha y el horario base y consulta que el producto esté activo y disponible. El catálogo registra disponibilidad como un booleano. La cantidad restante en inventario y la capacidad por franja requieren sus propios modelos.
+La ruta exige UUID en los ítems y consulta que el producto esté activo y disponible. El catálogo representa disponibilidad con un booleano. Cada pedido ocupa un cupo global, independientemente de la universidad, la cantidad de ítems y el estado de pago.
 
 **Respuesta.** `201 Created` y `Cache-Control: no-store` al registrar el pedido. El ejemplo usa dos unidades de El Originario a 1400 centavos según el catálogo de prueba. Express toma precio y disponibilidad de la BD, ignora importes y estados enviados por el cliente y guarda el precio por ítem. El QR cubre solo `foodTotalMinor`. El envío se coordina y paga aparte (aprox. Bs 5–10). El registro se completa aunque el cliente nunca abra WhatsApp.
 
@@ -162,7 +162,14 @@ La ruta exige UUID en los ítems, verifica la fecha y el horario base y consulta
 }
 ```
 
-El token mostrado es ficticio. La operación guarda pedido, ítems, pago inicial, auditoría e idempotencia en una transacción. El hash de la clave es único. La clave y la huella del cuerpo normalizado permiten repetir el `201` y el cuerpo originales aunque cambien precio o estados. La misma clave con una huella distinta devuelve `409 CONFLICT`. Los reintentos concurrentes confirman un solo pedido. La respuesta original que conserva el token queda en un registro privado. Campos inválidos, clave ausente o fecha fuera del horario devuelven `422`. Un producto inexistente, inactivo o agotado devuelve `409`. [Modelo de datos e idempotencia](MODELO_DATOS_ESTADOS.md#compatibilidad-con-idempotencia).
+El token mostrado es ficticio. Express confirma el cupo en la misma transacción serializable que guarda el pedido, los ítems, el pago inicial, la auditoría y la idempotencia. Si dos claves distintas compiten por el último cupo, una sola confirma el registro. El registro mantiene `orderStatus: pending` y `paymentStatus: pending`. Las transiciones posteriores siguen las reglas administrativas del #52.
+
+El hash de la clave es único. La clave y la huella del cuerpo normalizado permiten repetir el `201` y el cuerpo originales aunque cambien el catálogo, los estados o el horario, o se llene la franja. La respuesta original que conserva el token queda en un registro privado. [Modelo de datos e idempotencia](MODELO_DATOS_ESTADOS.md#compatibilidad-con-idempotencia).
+
+| HTTP | Código | Cuándo aplica |
+| --- | --- | --- |
+| `422` | `VALIDATION_ERROR` | Campo o clave inválidos. Para `requestedFor` incluye fecha sin zona explícita, no futura, fuera del horario, fuera de la cuadrícula de franjas o sin la anticipación requerida. |
+| `409` | `CONFLICT` | Franja válida sin cupo, producto inexistente, inactivo o agotado, o uso de una clave existente con otra huella. El mensaje público identifica el motivo. |
 
 ## GET /api/orders/track/:token
 
@@ -300,7 +307,7 @@ Un UUID inválido, un pedido inexistente o uno que carece de pago devuelven `404
 | `on_the_way` | `delivered` | Acción administrativa al confirmar la entrega. |
 | `pending`, `scheduled`, `preparing`, `ready`, `on_the_way` | `cancelled` | Motivo obligatorio. |
 
-Todas las transiciones requieren una solicitud administrativa. Verificar el pago conserva el estado del pedido, incluso al repetir la misma verificación después de programarlo. La configuración de horario, anticipación, franjas y cupos corresponde al #53.
+Todas las transiciones requieren una solicitud administrativa. Verificar el pago conserva el estado del pedido, incluso al repetir la misma verificación después de programarlo. El #53 verifica [las franjas](#get-apislotsdateyyyy-mm-dd) al registrar un pedido.
 
 Un requisito incumplido, una repetición, un salto de estado o cualquier cambio desde `delivered` o `cancelled` devuelve `409 CONFLICT`. Si falta la entrega al despachar, el pedido sigue `ready` y la entrega debe registrarse por separado. UUID inválidos o pedidos inexistentes devuelven `404 NOT_FOUND`. Campos inválidos devuelven `422 VALIDATION_ERROR`.
 
@@ -349,9 +356,35 @@ Para ejecutar la integración, configura `PACHAMOLE_ADMIN_TEST_DATABASE_URL` con
 
 ## GET /api/slots?date=YYYY-MM-DD
 
-**Previsto en F5-02.** Acceso público. Entrada sin cuerpo, con fecha local obligatoria `date` en `America/La_Paz`. Fecha ausente o inválida devuelve `422`.
+**Implementado en F5-02 (#53).** Acceso público. Entrada sin cuerpo. El parámetro `date` requiere un solo valor en formato `YYYY-MM-DD` que representa el día en `America/La_Paz`. Una fecha ausente, repetida o inválida devuelve `422 VALIDATION_ERROR` con `error.details[].field` igual a `date`.
 
-**Respuesta.** `200 OK`, p. ej. `{"date":"2026-12-04","timeZone":"America/La_Paz","slots":[{"requestedFor":"2026-12-04T12:30:00-04:00"}]}`. Si la fecha carece de cupos, devuelve `slots: []`. La franja debe respetar la atención de 11:00 a 22:00 y el tiempo de preparación. Los horarios y cupos concretos son configurables. La consulta informa disponibilidad y el registro del pedido la confirma. F5-04 reutiliza el seguimiento de F3 para refrescar estados. El enlace de WhatsApp lleva solo el ID público.
+**Respuesta.** `200 OK` con `Cache-Control: no-store`. Cada elemento de `slots` tiene `requestedFor` con segundos y desfase explícito. Los elementos se ordenan desde la franja más temprana. Si la fecha es válida y carece de franjas futuras con suficiente anticipación y cupo, devuelve `slots: []`.
+
+```json
+{"date":"2026-12-04","timeZone":"America/La_Paz","slots":[{"requestedFor":"2026-12-04T12:30:00-04:00"}]}
+```
+
+La primera franja comienza en la apertura y las siguientes comienzan cada `ORDER_SLOT_INTERVAL_MINUTES` hasta antes del cierre. La anticipación se mide desde el reloj del servidor hasta el inicio de la franja y admite el límite exacto. La franja debe seguir siendo futura incluso con anticipación de cero. Se pueden reservar franjas futuras mientras el local está cerrado.
+
+Cada franja cuenta los pedidos persistidos cuyo `requestedFor` cae desde su inicio inclusive hasta el inicio de la siguiente franja o el cierre, lo que ocurra primero. El límite superior es exclusivo. Esto incluye pedidos previos que se registraron con una hora manual dentro de ese intervalo. Los pedidos en cualquier estado salvo `cancelled` ocupan cupo. La cancelación administrativa libera el cupo y conserva el pedido en el historial. La consulta refleja la disponibilidad del momento y el registro vuelve a confirmarla en PostgreSQL. Un índice aditivo sobre `orders.requested_for` apoya ambas consultas.
+
+### Configuración de franjas
+
+Express lee estas variables al arrancar. Usa los valores predeterminados si están ausentes y rechaza una configuración inválida al iniciar. Todas las instancias deben compartir los mismos valores. El horario diario de 11:00 a 22:00 es la referencia del MVP. Los valores operativos definitivos están pendientes de confirmación.
+
+| Variable | Valor inicial | Unidad y regla |
+| --- | --- | --- |
+| `ORDER_OPEN_TIME` | `11:00` | `HH:mm` de Bolivia, inclusive. |
+| `ORDER_CLOSE_TIME` | `22:00` | `HH:mm` de Bolivia, exclusive. Debe ser posterior a la apertura en el mismo día. |
+| `ORDER_SLOT_INTERVAL_MINUTES` | `30` (provisional) | Minutos enteros entre inicios, de 1 a 1440. |
+| `ORDER_MIN_NOTICE_MINUTES` | `30` (provisional) | Minutos enteros de anticipación, desde 0. |
+| `ORDER_SLOT_CAPACITY` | `5` (provisional) | Pedidos por franja, entero positivo. |
+
+### Integración pendiente en React
+
+`Checkout.jsx` aún acepta cualquier minuto con `datetime-local`. Para el selector, usa una fecha de Bolivia para consultar `/api/slots`, limpia la selección al cambiar de fecha y permite elegir únicamente entre las franjas que devuelve la API. Muestra `slots: []` como falta de horarios disponibles. Guarda y envía el `requestedFor` recibido tal cual. Sustituye el ensamblado de la fecha y las reglas de horario fijas de `checkout.js` por la selección devuelta por el servidor.
+
+En la revisión del pedido, conserva el estado HTTP y los campos de `error.details` que recibe `services/orders.js`. Si hay un `422` en `requestedFor`, actualiza la lista y pide elegir una franja. Ante un `409`, vuelve a consultar la fecha y pide reselección si la franja desapareció. Si sigue disponible, muestra el error del registro. Una selección diferente inicia otro intento con otra clave. Un reintento cuyo resultado es incierto conserva tanto la clave como el cuerpo original.
 
 ## GET /api/admin/analytics
 

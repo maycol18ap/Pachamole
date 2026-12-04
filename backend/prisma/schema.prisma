@@ -122,6 +122,7 @@ model Order {
   idempotency       OrderIdempotency?
 
   @@index([universityId])
+  @@index([requestedFor])
   @@map("orders")
   @@schema("pachamole")
 }
