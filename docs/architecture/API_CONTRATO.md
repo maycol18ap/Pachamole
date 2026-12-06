@@ -324,12 +324,6 @@ Express valida el estado vigente y guarda el cambio y su evento en una transacci
 
 Ambos endpoints vuelven a leer los estados si PostgreSQL detecta un conflicto de serialización. Si la verificación se confirma primero, la cancelación deriva ese abono a `refund_pending`. Si se confirma primero la cancelación, solicitar `verified` devuelve `409`. El admin puede registrar el abono con `refund_pending`, su monto exacto, motivo y referencia disponible. Si persiste un conflicto concurrente tras tres intentos, Express devuelve `409` y el cliente puede consultar el estado vigente.
 
-### Operaciones de escritura previstas
-
-Cada ruta recibe JSON. El error `422` identifica campos inválidos. Las rutas con identificador devuelven `404` si el recurso no existe. Una operación incompatible con el estado actual devuelve `409`.
-
-| Ruta prevista | Acceso y entrada | Respuesta de contrato |
-| --- | --- | --- |
 ### PATCH /api/admin/orders/:id/delivery
 
 **Implementado en F5-03 (#54).** Requiere sesión administrativa vigente y el mismo control de origen que los cambios de pago y de estado. JSON con `method` igual a `walking` (a pie) o `external` (entrega externa coordinada manualmente). `coordinationNotes` es opcional y admite de 1 a 500 caracteres sin caracteres de control. Usa solo notas operativas sin datos personales ni bancarios. Omitir la nota conserva su valor previo y enviar `null` la borra.
