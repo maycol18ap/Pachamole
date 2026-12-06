@@ -81,6 +81,7 @@ erDiagram
     DELIVERY {
         uuid order_id PK, FK
         string method
+        string coordination_notes
     }
     ADMIN {
         uuid id PK
@@ -116,7 +117,7 @@ erDiagram
 | Pedido → ítem ← producto | Un pedido confirmado tiene uno o más ítems. Cada ítem referencia un pedido y un producto. Un producto puede aparecer en cero o más ítems. `UNIQUE(order_id, product_id)` tras consolidar cantidades repetidas. |
 | Pedido → pago | Exactamente un pago por pedido. `PAYMENT.order_id` es PK y FK a la vez. Se crea en `pending`, con método fijo `qr`, junto con el pedido. |
 | Pago → comprobante | Un pago puede tener cero o más comprobantes privados. Cada comprobante pertenece a un único pago. Una nueva subida agrega un registro y conserva la trazabilidad de las anteriores según la política de retención. |
-| Pedido → entrega | Cero o una entrega con PK y FK compartida. Administración registra `walking` o `external`. El avance de la entrega se refleja en `ORDER.order_status`. |
+| Pedido → entrega | Cero o una entrega con PK y FK compartida. Administración registra `walking` o `external` y una nota operativa opcional de hasta 500 caracteres. El avance de la entrega se refleja en `ORDER.order_status`. |
 | Pedido → evento ← admin | Cada evento pertenece a un pedido y el pedido tiene al menos su evento de creación. Un admin puede originar cero o más eventos. La FK al admin es obligatoria para actor `admin` y nula para `customer` o `system`. |
 | Admin → pago | Cada pago tiene cero o un admin verificador. Un admin puede verificar cero o más pagos. Al confirmar el abono en banca, se guardan admin, fecha y monto acreditado, incluso si el pedido ya está cancelado. La referencia bancaria se guarda cuando existe. |
 | Pedido → idempotencia | Exactamente un registro por pedido creado por `POST /api/orders`. La PK compartida impide asociar varias claves al mismo pedido. El hash único impide que una misma clave cree varios pedidos. |

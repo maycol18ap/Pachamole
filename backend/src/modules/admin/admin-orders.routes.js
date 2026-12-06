@@ -1,4 +1,4 @@
-import { OrderStatus, PaymentStatus } from "@prisma/client";
+import { DeliveryMethod, OrderStatus, PaymentStatus } from "@prisma/client";
 import { Router } from "express";
 import { ValidationError } from "../../middleware/api-errors.js";
 import { readPagination } from "../../middleware/pagination.js";
@@ -6,7 +6,7 @@ import { isNonEmptyText, validateJsonObject } from "../../middleware/validation.
 import { MAX_DATABASE_INT } from "../orders/order-request.js";
 import { OrderConflictError } from "../orders/orders.service.js";
 import { loadReceiptFile } from "../orders/receipts.js";
-import { changeOrderStatus, changePayment } from "./admin-order-changes.js";
+import { changeDelivery, changeOrderStatus, changePayment } from "./admin-order-changes.js";
 
 const terminalStatuses = [OrderStatus.cancelled, OrderStatus.delivered];
 const attentionStatuses = [PaymentStatus.issue, PaymentStatus.refund_pending];
@@ -29,6 +29,7 @@ const orderFields = {
   requestedFor: true,
   orderStatus: true,
   foodTotalMinor: true,
+  delivery: { select: { method: true, coordinationNotes: true } },
   items: {
     orderBy: { productId: "asc" },
     select: { productId: true, productNameSnapshot: true, quantity: true, unitPriceMinor: true, lineTotalMinor: true },
@@ -136,6 +137,17 @@ const validateOrderStatus = validateJsonObject((body) => {
   return details;
 });
 
+const validateDelivery = validateJsonObject(({ method, coordinationNotes }) => {
+  const details = [];
+  if (!Object.values(DeliveryMethod).includes(method)) {
+    details.push({ field: "method", message: "Elige walking o external." });
+  }
+  if (coordinationNotes != null && !validText(coordinationNotes, 500)) {
+    details.push({ field: "coordinationNotes", message: "Indica una nota de 1 a 500 caracteres sin caracteres de control, o null." });
+  }
+  return details;
+});
+
 function respondToOrderChange(db, change) {
   return async (req, res) => {
     const [, id] = req.path.split("/");
@@ -188,6 +200,7 @@ export function createAdminOrdersRouter(db, parseJson) {
 
   router.patch(/^\/[^/]+\/payment\/?$/i, parseJson, validatePayment, respondToOrderChange(db, changePayment));
   router.patch(/^\/[^/]+\/status\/?$/i, parseJson, validateOrderStatus, respondToOrderChange(db, changeOrderStatus));
+  router.patch(/^\/[^/]+\/delivery\/?$/i, parseJson, validateDelivery, respondToOrderChange(db, changeDelivery));
 
   return router;
 }

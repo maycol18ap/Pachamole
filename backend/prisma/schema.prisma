@@ -176,9 +176,10 @@ model Receipt {
 }
 
 model Delivery {
-  orderId String         @id @map("order_id") @db.Uuid
-  method  DeliveryMethod
-  order   Order          @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  orderId           String         @id @map("order_id") @db.Uuid
+  method            DeliveryMethod
+  coordinationNotes String?        @map("coordination_notes") @db.VarChar(500)
+  order             Order          @relation(fields: [orderId], references: [id], onDelete: Restrict)
 
   @@map("deliveries")
   @@schema("pachamole")

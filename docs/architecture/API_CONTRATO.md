@@ -236,7 +236,7 @@ Login admite 30 solicitudes por IP con origen permitido y 5 intentos con campos 
 - `active` lista los pedidos en `pending`, `scheduled`, `preparing`, `ready` y `on_the_way` por `requestedFor` ascendente, luego por fecha de registro ascendente y UUID ascendente.
 - `history` lista los pedidos en `delivered` o `cancelled`. Ubica primero los pagos `issue` y `refund_pending` como un grupo, antes de aplicar la paginación. Dentro de cada grupo ordena por fecha de registro descendente y UUID ascendente.
 
-La respuesta `200 OK` contiene `orders`, `nextOffset` y `attentionCount`. `nextOffset` es `offset + limit` si existe otra página y `null` al final. `attentionCount` cuenta todos los pedidos con pago en `issue` o `refund_pending`, también si la vista, los filtros o el desplazamiento dejan la página vacía. Los adjuntos se ordenan por fecha de subida descendente y UUID ascendente. `notes` puede ser `null`. Si un pedido carece de registro de pago, `paymentStatus` es `null` y `receipts` es una lista vacía.
+La respuesta `200 OK` contiene `orders`, `nextOffset` y `attentionCount`. `nextOffset` es `offset + limit` si existe otra página y `null` al final. `attentionCount` cuenta todos los pedidos con pago en `issue` o `refund_pending`, también si la vista, los filtros o el desplazamiento dejan la página vacía. Los adjuntos se ordenan por fecha de subida descendente y UUID ascendente. `notes` puede ser `null`. `delivery` es `null` hasta elegir un método. Luego contiene `method` y `coordinationNotes`. Si un pedido carece de registro de pago, `paymentStatus` es `null` y `receipts` es una lista vacía.
 
 El panel en `#/admin/pedidos` envía las solicitudes con `credentials: "include"`. Permite elegir vista, filtrar por ambos estados, paginar y abrir el adjunto más reciente. El aviso global ofrece accesos a reembolsos en historial e incidencias en ambas vistas. Ante un `401` el panel quita los pedidos y la imagen de pantalla y pide iniciar sesión.
 
@@ -254,6 +254,7 @@ El panel en `#/admin/pedidos` envía las solicitudes con `credentials: "include"
       "orderStatus": "pending",
       "paymentStatus": "under_review",
       "foodTotalMinor": 2800,
+      "delivery": { "method": "external", "coordinationNotes": null },
       "items": [{ "productId": "8507c03c-a41e-4451-b32a-21821d56b728", "name": "El Originario", "quantity": 2, "unitPriceMinor": 1400, "lineTotalMinor": 2800 }],
       "receipts": [{ "receiptId": "dc4360b6-b801-497e-935d-6b8c7a792165", "contentType": "image/png", "sizeBytes": 24576 }]
     }
@@ -329,7 +330,13 @@ Cada ruta recibe JSON. El error `422` identifica campos inválidos. Las rutas co
 
 | Ruta prevista | Acceso y entrada | Respuesta de contrato |
 | --- | --- | --- |
-| `PATCH /api/admin/orders/:id/delivery` · F5-03 | Admin con permiso de coordinación. JSON `{"method":"external"}` o `{"method":"walking"}`. Campo opcional `coordinationNotes` de hasta 500 caracteres para notas operativas sin datos sensibles, cuya persistencia se implementará en F5-03. | `200`, p. ej. `{"publicId":"PM-DEMO-001","method":"external","coordinationNotes":null}`. La respuesta devuelve las notas persistidas o `null`. Elegir el método conserva el estado del pedido. La coordinación es manual. |
+### PATCH /api/admin/orders/:id/delivery
+
+**Implementado en F5-03 (#54).** Requiere sesión administrativa vigente y el mismo control de origen que los cambios de pago y de estado. JSON con `method` igual a `walking` (a pie) o `external` (entrega externa coordinada manualmente). `coordinationNotes` es opcional y admite de 1 a 500 caracteres sin caracteres de control. Usa solo notas operativas sin datos personales ni bancarios. Omitir la nota conserva su valor previo y enviar `null` la borra.
+
+**Respuesta.** `200 OK`, por ejemplo, `{"publicId":"PM-DEMO-001","method":"external","coordinationNotes":null}`. Si el pedido no existe, devuelve `404`. Los datos inválidos devuelven `422`. Si el pedido está en camino, entregado o cancelado, devuelve `409`.
+
+Elegir el método conserva el estado del pedido, el estado del pago y el total de productos. El despacho es una acción explícita en `/status`. El costo de envío se informa y coordina manualmente antes del despacho y se paga aparte del QR de productos. La API guarda la nota para administración y registra quién actualizó la coordinación, sin copiar el texto libre a la auditoría.
 
 ## POST y PATCH /api/admin/products
 
