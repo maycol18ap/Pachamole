@@ -94,6 +94,33 @@ export function changePayment(db, id, adminId, input) {
   });
 }
 
+export function changeDelivery(db, id, adminId, { method, coordinationNotes }) {
+  return changeOrder(db, id, async (tx, order) => {
+    if (!isOpen(order.orderStatus) || order.orderStatus === OrderStatus.on_the_way) {
+      throw new OrderConflictError("El método de entrega solo se puede coordinar antes del despacho.");
+    }
+
+    const previous = await tx.delivery.findUnique({
+      where: { orderId: id },
+      select: { method: true, coordinationNotes: true },
+    });
+    const notes = coordinationNotes === undefined
+      ? previous?.coordinationNotes ?? null
+      : coordinationNotes?.trim() ?? null;
+    const result = { publicId: order.publicId, method, coordinationNotes: notes };
+    if (previous?.method === method && previous.coordinationNotes === notes) return result;
+
+    const data = { method, coordinationNotes: notes };
+    await tx.delivery.upsert({ where: { orderId: id }, create: { orderId: id, ...data }, update: data });
+    await recordChange(tx, id, adminId, {
+      entityType: "delivery",
+      eventType: "delivery_coordination_updated",
+      details: { previousMethod: previous?.method ?? null, method },
+    });
+    return result;
+  });
+}
+
 const orderTransitionSources = {
   [OrderStatus.scheduled]: [OrderStatus.pending],
   [OrderStatus.preparing]: [OrderStatus.pending, OrderStatus.scheduled],

@@ -41,10 +41,10 @@ function patch(api, id, resource, Cookie, payload, Origin = origin) {
   });
 }
 
-test("ambos cambios requieren sesión y origen antes de procesar el JSON", async (t) => {
+test("los cambios administrativos requieren sesión y origen antes de procesar el JSON", async (t) => {
   const api = await start(t, {});
   const id = randomUUID();
-  for (const resource of ["payment", "status"]) {
+  for (const resource of ["payment", "status", "delivery"]) {
     assert.equal((await json(await patch(api, id, resource, null, "{"), 401)).error.code, "ADMIN_SESSION_REQUIRED");
     assert.equal((await json(await patch(api, id, resource, null, "{", "http://localhost:5174"), 403)).error.code,
       "ADMIN_ORIGIN_FORBIDDEN");
@@ -256,6 +256,48 @@ test("cambios de pago y de pedido con Express y PostgreSQL", {
     assert.equal(await statusOf(order), "pending");
     assert.equal((await paymentOf(order)).paymentStatus, "under_review");
     await assertStatusConflict(order, { orderStatus: "preparing" });
+  });
+
+  await t.test("coordina la entrega sin despachar ni revelar la nota al cliente", async () => {
+    const order = await makeOrder("ENTREGA-COORDINADA", "under_review", "ready");
+    await json(await changePayment(order, verify()), 200);
+    const update = (input) => patch(api, order.id, "delivery", admin.cookie, input);
+    const originalPayment = await paymentOf(order);
+    const validation = await json(await update({ method: "taxi", coordinationNotes: "a".repeat(501) }), 422);
+    assert.deepEqual(validation.error.details.map(({ field }) => field), ["method", "coordinationNotes"]);
+    assert.equal(await db.delivery.findUnique({ where: { orderId: order.id } }), null);
+
+    const external = { publicId: order.publicId, method: "external", coordinationNotes: "Coordinar costo aparte" };
+    assert.deepEqual(await json(await update({ method: "external", coordinationNotes: " Coordinar costo aparte " }), 200), external);
+    assert.equal(await statusOf(order), "ready");
+    assert.deepEqual(await paymentOf(order), originalPayment);
+
+    const walking = { ...external, method: "walking" };
+    assert.deepEqual(await json(await update({ method: "walking" }), 200), walking);
+    assert.deepEqual(await json(await update({ method: "walking" }), 200), walking);
+    const { orders } = await queue("orderStatus=ready");
+    const { publicId, ...delivery } = walking;
+    assert.deepEqual(orders.find((row) => row.publicId === publicId).delivery, delivery);
+    assert.deepEqual(await json(await api(`/orders/track/${order.token}`), 200), {
+      publicId, orderStatus: "ready", paymentStatus: "verified", foodTotalMinor,
+    });
+
+    assert.deepEqual(await json(await update({ method: "walking", coordinationNotes: null }), 200), {
+      ...walking, coordinationNotes: null,
+    });
+    const events = (await adminEvents(order)).filter(({ entityType }) => entityType === "delivery");
+    assert.equal(events.length, 3);
+    for (const event of events) {
+      assert.equal(event.eventType, "delivery_coordination_updated");
+      assert.equal(event.adminId, admin.id);
+      assert.deepEqual(Object.keys(event.details).sort(), ["method", "previousMethod"]);
+    }
+
+    assert.equal((await json(await changeStatus(order, { orderStatus: "on_the_way" }), 200)).orderStatus, "on_the_way");
+    await json(await update({ method: "external" }), 409);
+    assert.equal((await db.delivery.findUniqueOrThrow({ where: { orderId: order.id } })).method, "walking");
+    const missing = await patch(api, randomUUID(), "delivery", admin.cookie, { method: "walking" });
+    await json(missing, 404);
   });
 
   await t.test("rechaza despachar un pedido listo con pago verificado y sin método de entrega", async () => {

@@ -179,6 +179,7 @@ test("cola y archivos privados con Express y PostgreSQL", {
         customer: { name: "Persona ficticia", phone: "70000000" },
         universityId: "udi", deliveryReference: "Puerta de prueba", notes: "Sin picante",
         requestedFor: requestedFor.toISOString(), orderStatus: "pending", paymentStatus: "under_review", foodTotalMinor: 2800,
+        delivery: null,
         items: [{ productId: product.id, name: "Nombre histórico", quantity: 2, unitPriceMinor: 1400, lineTotalMinor: 2800 }],
         receipts: [...newer, older].map(({ id, contentType, sizeBytes }) => ({ receiptId: id, contentType, sizeBytes })),
       }],
