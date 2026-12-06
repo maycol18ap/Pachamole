@@ -4,6 +4,8 @@ import { orderLabels, paymentLabels } from './order-status.js'
 import { fetchTrackedOrder, uploadOrderReceipt } from './services/orders.js'
 
 const maxReceiptSize = 5 * 1024 * 1024
+const whatsappNumber = import.meta.env.VITE_WHATSAPP_NUMBER?.trim() ?? ''
+const hasWhatsappNumber = /^[1-9][0-9]{7,14}$/.test(whatsappNumber)
 
 function receiptFileError(file) {
   if (!file) return ''
@@ -20,9 +22,10 @@ function OrderTracking({ token }) {
   const [attempt, setAttempt] = useState(0)
   const [copyMessage, setCopyMessage] = useState('')
   const [receiptFile, setReceiptFile] = useState(null)
-  const [sendingReceipt, setSendingReceipt] = useState(false)
+  const [pendingAction, setPendingAction] = useState(null)
+  const [refreshError, setRefreshError] = useState('')
   const [receiptFeedback, setReceiptFeedback] = useState(null)
-  const receiptRequest = useRef(null)
+  const orderRequest = useRef(null)
 
   useEffect(() => {
     const controller = new AbortController()
@@ -41,7 +44,7 @@ function OrderTracking({ token }) {
 
     return () => {
       controller.abort()
-      receiptRequest.current?.abort()
+      orderRequest.current?.abort()
     }
   }, [token, attempt])
 
@@ -62,22 +65,46 @@ function OrderTracking({ token }) {
   const order = result?.order
   const acceptsReceipt = order?.orderStatus === 'pending' && ['pending', 'under_review'].includes(order.paymentStatus)
   const fileError = receiptFileError(receiptFile)
+  const sendingReceipt = pendingAction === 'receipt'
+
+  async function refreshOrder() {
+    if (!order || orderRequest.current) return
+
+    const controller = new AbortController()
+    const { signal } = controller
+    orderRequest.current = controller
+    setPendingAction('refresh')
+    setRefreshError('')
+
+    try {
+      const current = await fetchTrackedOrder(token, signal)
+      if (signal.aborted) return
+      setResult({ order: current })
+      setReceiptFeedback(null)
+    } catch {
+      if (!signal.aborted) setRefreshError('No pudimos actualizar los estados. Inténtalo de nuevo.')
+    } finally {
+      orderRequest.current = null
+      if (!signal.aborted) setPendingAction(null)
+    }
+  }
 
   async function submitReceipt(event) {
     event.preventDefault()
-    if (!acceptsReceipt || !receiptFile || fileError || receiptRequest.current) return
+    if (!acceptsReceipt || !receiptFile || fileError || orderRequest.current) return
 
     const form = event.currentTarget
     const controller = new AbortController()
     const { signal } = controller
-    receiptRequest.current = controller
-    setSendingReceipt(true)
+    orderRequest.current = controller
+    setPendingAction('receipt')
     setReceiptFeedback(null)
 
     try {
       const statuses = await uploadOrderReceipt(token, receiptFile, signal)
       if (signal.aborted) return
       setResult({ order: { ...order, ...statuses } })
+      setRefreshError('')
       form.reset()
       setReceiptFile(null)
       setReceiptFeedback({ message: 'Comprobante recibido. Pago en revisión' })
@@ -89,6 +116,7 @@ function OrderTracking({ token }) {
           const current = await fetchTrackedOrder(token, signal)
           if (signal.aborted) return
           setResult({ order: current })
+          setRefreshError('')
         } catch (refreshError) {
           if (signal.aborted) return
           message = `${message} ${refreshError.message}`
@@ -96,8 +124,8 @@ function OrderTracking({ token }) {
       }
       setReceiptFeedback({ message, isError: true })
     } finally {
-      receiptRequest.current = null
-      if (!signal.aborted) setSendingReceipt(false)
+      orderRequest.current = null
+      if (!signal.aborted) setPendingAction(null)
     }
   }
 
@@ -124,6 +152,23 @@ function OrderTracking({ token }) {
             <dt>Estado del pago</dt>
             <dd>{paymentLabels.get(order.paymentStatus) ?? 'Estado no disponible'}</dd>
           </dl>
+          <div className="checkout-actions">
+            <button type="button" disabled={pendingAction !== null} onClick={refreshOrder}>
+              Actualizar estado
+            </button>
+            {hasWhatsappNumber && (
+              <a
+                className="catalog-button"
+                href={`https://wa.me/${whatsappNumber}?text=${encodeURIComponent(order.publicId)}`}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                Contactar por WhatsApp
+              </a>
+            )}
+            {pendingAction === 'refresh' && <span role="status">Actualizando estados…</span>}
+          </div>
+          {refreshError && <p role="alert">{refreshError}</p>}
           <p className="checkout-notice">QR de pago pendiente</p>
           <p>El QR cubre solo los productos. El envío cuesta aprox. Bs 5–10, se coordina y se paga por separado.</p>
           {acceptsReceipt && (
@@ -146,7 +191,7 @@ function OrderTracking({ token }) {
                 {fileError && <p id="order-receipt-error" role="alert">{fileError}</p>}
               </div>
               <div className="checkout-actions">
-                <button type="submit" disabled={sendingReceipt || !receiptFile || Boolean(fileError)}>
+                <button type="submit" disabled={pendingAction !== null || !receiptFile || Boolean(fileError)}>
                   {receiptFeedback?.isError ? 'Reintentar envío' : 'Enviar comprobante'}
                 </button>
                 {sendingReceipt && <span role="status">Enviando comprobante…</span>}

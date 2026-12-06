@@ -36,6 +36,16 @@ Tras el `201`, se vacía el carrito y se abre `#/pedido/<token>`. El seguimiento
 
 Al preparar evidencia de prueba, omite el enlace privado, el token y las capturas donde aparezcan.
 
+### Actualización del seguimiento y WhatsApp
+
+Define `VITE_WHATSAPP_NUMBER` en `frontend/.env.local` para mostrar «Contactar por WhatsApp» cuando se cargue un pedido. Usa el número público del negocio en formato internacional con código de país (591 para Bolivia), entre 8 y 15 dígitos, sin `+`, ceros iniciales, espacios ni separadores. El ejemplo en `.env.example` viene vacío. Reinicia Vite o recompila después de cambiar el valor.
+
+1. Abre un pedido ficticio y cambia un estado desde administración en el entorno local. La pantalla conserva los estados anteriores hasta que pulses «Actualizar estado». En la pestaña Red, comprueba que esa acción hace un solo GET y muestra el cambio de Express. Con red lenta, un doble clic también debe generar un solo GET.
+2. Simula un fallo de conexión durante la actualización. Deben conservarse ambos estados, aparecer el aviso de error y quedar disponible el botón para reintentar. Restablece la conexión y pulsa «Actualizar estado» de nuevo.
+3. Con un comprobante seleccionado y red lenta, inicia una actualización y comprueba que el envío está deshabilitado. Cuando termine, inicia el envío y comprueba que «Actualizar estado» está deshabilitado hasta que concluya la operación.
+4. Con el número configurado, comprueba que `wa.me` se abre solo al pulsar «Contactar por WhatsApp» y que el parámetro `text` contiene únicamente el ID público. Verifica que el clic genera cero POST y que los estados del pedido y del pago se conservan.
+5. Deja `VITE_WHATSAPP_NUMBER` vacío y reinicia Vite. El seguimiento y la actualización siguen disponibles y el enlace de WhatsApp desaparece. Repite con un valor inválido.
+
 ### Carga del comprobante
 
 Abre el seguimiento de un pedido de prueba registrado con pago pendiente. Usa una imagen ficticia JPG o PNG de hasta 5 MiB y comprueba que el QR indica el pago de productos y el envío se paga por separado.
