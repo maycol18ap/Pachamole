@@ -1,0 +1,6 @@
+{
+  "name": "Pachamole Bolivia",
+  "description": "Dark kitchen universitaria en Santa Cruz con fusión gastronómica boliviana y mexicana: tacos, burritos, nachos, quesadillas y combos con entregas en UDI, UCEBOL y UNIVALLE.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
