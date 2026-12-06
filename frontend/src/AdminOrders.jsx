@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { OrderCosts, ProductionCosts } from './AdminCosts.jsx'
 import { formatPrice } from './cart.js'
 import { orderLabels, paymentLabels } from './order-status.js'
 import { fetchAdminOrders, fetchAdminReceipt, loginAdmin, logoutAdmin } from './services/admin.js'
 
 const initialQuery = { view: 'active', orderStatus: '', paymentStatus: '', limit: 20, offset: 0 }
-const loginRequired = 'Inicia sesión para consultar los pedidos.'
+const loginRequired = 'Inicia sesión para acceder a la administración.'
 const deliveryTime = new Intl.DateTimeFormat('es-BO', {
   dateStyle: 'medium', timeStyle: 'short', timeZone: 'America/La_Paz',
 })
@@ -133,7 +134,8 @@ function ReceiptPreview({ order, onClose, onSessionEnd }) {
   )
 }
 
-function OrderCard({ order, onOpen }) {
+function OrderCard({ order, onOpen, onSessionEnd }) {
+  const [showCosts, setShowCosts] = useState(false)
   return (
     <li className="product-card">
       <h2>{order.publicId}</h2>
@@ -159,6 +161,10 @@ function OrderCard({ order, onOpen }) {
           ))}
         </ul>
       )}
+      <button type="button" aria-expanded={showCosts} onClick={() => setShowCosts(!showCosts)}>
+        {showCosts ? 'Ocultar costos estimados' : 'Consultar costos estimados'}
+      </button>
+      {showCosts && <OrderCosts id={order.id} onSessionEnd={onSessionEnd} />}
       {order.receipts.length > 0 && (
         <button type="button" onClick={() => onOpen(order)}>
           Abrir último comprobante
@@ -173,8 +179,6 @@ function OrdersPanel({ onSessionEnd }) {
   const [result, setResult] = useState(null)
   const [attentionCount, setAttentionCount] = useState(null)
   const [preview, setPreview] = useState(null)
-  const [logout, setLogout] = useState(null)
-  const logoutRequest = useRef(null)
   const current = result?.query === query ? result : null
 
   useEffect(() => {
@@ -196,38 +200,15 @@ function OrdersPanel({ onSessionEnd }) {
     return () => controller.abort()
   }, [query, onSessionEnd])
 
-  useEffect(() => () => logoutRequest.current?.abort(), [])
-
   function changeFilters(filters) {
     setPreview(null)
     setQuery({ ...query, offset: 0, ...filters })
-  }
-
-  async function endSession() {
-    if (logoutRequest.current) return
-    const controller = new AbortController()
-    logoutRequest.current = controller
-    setLogout({ pending: true })
-    try {
-      await logoutAdmin(controller.signal)
-      if (!controller.signal.aborted) onSessionEnd('Sesión cerrada. Inicia sesión para consultar los pedidos.')
-    } catch (cause) {
-      if (controller.signal.aborted) return
-      if (cause.status === 401) onSessionEnd()
-      else setLogout({ error: cause.message })
-    } finally {
-      logoutRequest.current = null
-    }
   }
 
   return (
     <div className="admin-orders">
       {attentionCount !== null && (
         <>
-          <div className="checkout-actions">
-            <button type="button" onClick={endSession} disabled={logout?.pending}>Cerrar sesión</button>
-            {logout?.error && <p role="alert">{logout.error}</p>}
-          </div>
           {attentionCount > 0 && <AttentionNotice count={attentionCount} onChange={changeFilters} />}
           <div className="checkout-actions" role="group" aria-label="Vista de pedidos">
             <button type="button" aria-pressed={query.view === 'active'}
@@ -254,7 +235,7 @@ function OrdersPanel({ onSessionEnd }) {
         <>
           {current.page.orders.length === 0 ? <p role="status">No hay pedidos para esta vista y filtros.</p> : (
             <ul className="product-list">
-              {current.page.orders.map((order) => <OrderCard key={order.id} order={order} onOpen={setPreview} />)}
+              {current.page.orders.map((order) => <OrderCard key={order.id} order={order} onOpen={setPreview} onSessionEnd={onSessionEnd} />)}
             </ul>
           )}
           {(query.offset > 0 || current.page.nextOffset !== null) && (
@@ -273,15 +254,53 @@ function OrdersPanel({ onSessionEnd }) {
   )
 }
 
-export default function AdminOrders() {
-  const [loginNotice, setLoginNotice] = useState(null)
-  const endSession = useCallback((notice = loginRequired) => setLoginNotice(notice), [])
+function AdminPanel({ costs, onSessionEnd }) {
+  const [logout, setLogout] = useState(null)
+  const logoutRequest = useRef(null)
+  useEffect(() => () => logoutRequest.current?.abort(), [])
+
+  async function endSession() {
+    if (logoutRequest.current) return
+    const controller = new AbortController()
+    logoutRequest.current = controller
+    setLogout({ pending: true })
+    try {
+      await logoutAdmin(controller.signal)
+      if (!controller.signal.aborted) onSessionEnd('Sesión cerrada. Inicia sesión para acceder a la administración.')
+    } catch (cause) {
+      if (controller.signal.aborted) return
+      if (cause.status === 401) onSessionEnd()
+      else setLogout({ error: cause.message })
+    } finally {
+      logoutRequest.current = null
+    }
+  }
 
   return (
+    <>
+      <nav className="catalog-nav admin-nav" aria-label="Administración">
+        <a href="#/admin/pedidos" aria-current={costs ? undefined : 'page'}>Pedidos</a>
+        <a href="#/admin/costos" aria-current={costs ? 'page' : undefined}>Costos de producción</a>
+        <button type="button" onClick={endSession} disabled={logout?.pending}>Cerrar sesión</button>
+      </nav>
+      {logout?.error && <p role="alert">{logout.error}</p>}
+      <h1>{costs ? 'Costos de producción' : 'Administración de pedidos'}</h1>
+      {costs ? <ProductionCosts onSessionEnd={onSessionEnd} /> : <OrdersPanel onSessionEnd={onSessionEnd} />}
+    </>
+  )
+}
+
+export default function AdminOrders({ costs }) {
+  const [loginNotice, setLoginNotice] = useState(null)
+  const endSession = useCallback((notice = loginRequired) => setLoginNotice(notice), [])
+  return (
     <main className="catalog">
-      <h1>Administración de pedidos</h1>
-      {loginNotice ? <AdminLogin notice={loginNotice} onLogin={() => setLoginNotice(null)} />
-        : <OrdersPanel onSessionEnd={endSession} />}
+      {loginNotice ? (
+        <>
+          <h1>Administración</h1>
+          <AdminLogin notice={loginNotice} onLogin={() => setLoginNotice(null)} />
+        </>
+      ) : <AdminPanel costs={costs} onSessionEnd={endSession} />}
     </main>
   )
 }

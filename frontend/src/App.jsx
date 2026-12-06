@@ -94,7 +94,8 @@ function App() {
   const isReview = hash === '#/revisar-pedido'
   const trackingPrefix = '#/pedido/'
   const isTracking = hash === '#/pedido' || hash.startsWith(trackingPrefix)
-  const isAdmin = hash === '#/admin/pedidos'
+  const isAdminCosts = hash === '#/admin/costos'
+  const isAdmin = hash === '#/admin/pedidos' || isAdminCosts
   const shouldLoadCatalog = !isTracking && !isAdmin
   const isMenu = !isCart && !isCheckout && !isReview && !isTracking
   const registrationLocked = registration?.pending || registration?.uncertain
@@ -192,7 +193,7 @@ function App() {
     }
   }
 
-  if (isAdmin) return <AdminOrders />
+  if (isAdmin) return <AdminOrders costs={isAdminCosts} />
 
   let orderScreen
   if (isTracking) {

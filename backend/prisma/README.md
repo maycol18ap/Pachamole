@@ -212,3 +212,36 @@ DIRECT_URL="postgresql://rol_migracion:clave-ficticia@db.proyecto-ficticio.supab
 ```
 
 Para una base de desarrollo de Supabase con el esquema `pachamole` vacío o ausente, ejecuta `pnpm --dir backend exec prisma migrate deploy` y `pnpm --dir backend exec prisma migrate status` con las dos variables definidas en el entorno protegido. Prisma Migrate usa `DIRECT_URL`. En un proceso dedicado exclusivamente a migraciones, también puedes asignar el valor de `DIRECT_URL` a `DATABASE_URL` dentro de ese proceso. Mantén los diagnósticos del CLI en el entorno de operación. Para corregir un esquema compartido ya migrado, prepara una nueva migración revisada. [Aplicación de migraciones con Prisma](https://www.prisma.io/docs/orm/v6/prisma-client/deployment/deploy-migrations-from-a-local-environment).
+
+## Costos de producción
+
+Con las variables `DATABASE_URL` y `DIRECT_URL` apuntando a la base local prevista, instala dependencias y aplica las migraciones. Usa la conexión directa o el pooler de sesión para `DIRECT_URL`. La migración `20261204000000_production_costs` agrega dos tablas y una FK opcional a las líneas de pedido. Conserva los datos previos. Para una base compartida, confirma el destino y obtén autorización antes de ejecutar `migrate deploy`.
+
+```bash
+pnpm install --frozen-lockfile
+pnpm --dir backend exec prisma validate
+pnpm --dir backend exec prisma migrate deploy
+pnpm --dir backend db:generate
+```
+
+En una base local sin catálogo oficial ni administrador, carga el catálogo y crea un usuario desde una terminal privada.
+
+```bash
+pnpm --dir backend db:catalog:sync
+pnpm --dir backend admin:create --username demo-costos
+```
+
+Configura `COSTS_WORKBOOK_PATH` en `backend/.env` con la ruta absoluta al XLSX privado. La vista previa coteja los IDs y nombres del catálogo, muestra ambos precios para confirmar las equivalencias y verifica los resultados de las siete hojas. Tras confirmar las seis asociaciones, ejecuta el comando con `--apply` y un usuario activo. El importador usa una base local de desarrollo o pruebas por defecto y conserva cualquier ficha existente. La hoja Pico de gallo se conserva como referencia dentro del libro privado. La carga no cambia los precios de venta ni crea productos.
+
+```bash
+pnpm --dir backend db:costs:import
+pnpm --dir backend db:costs:import --apply --admin demo-costos
+```
+
+Para un proyecto autorizado de Supabase de desarrollo, agrega `--project-ref REFERENCIA` en la vista previa y al aplicar. El importador comprueba que `DATABASE_URL` corresponda al proyecto indicado, al esquema `pachamole` y a una conexión TLS. Usa un administrador activo de ese proyecto.
+
+Ejecuta `pnpm --dir backend dev` y `pnpm --dir frontend dev` en terminales separadas. Con `ADMIN_ORIGIN=http://localhost:5173` y los puertos por defecto, abre `http://localhost:5173/#/admin/costos`.
+
+La descarga contiene solo la ficha seleccionada. Si viene de una hoja importada y el libro privado está configurado, toma de esa hoja los encabezados, estilos y etiquetas de filas. La descarga adapta el tamaño de la tabla y las combinaciones de celdas, y usa rangos ordinarios para las fórmulas. Las fichas creadas a mano, o exportadas con la ruta sin configurar, usan un formato básico equivalente. `E5` contiene las porciones y la columna G controla la suma de materia prima. La columna H indica si el costo de la fila es manual o calculado. El IVA usa el factor de la ficha. Las salsas de otras fichas se mantienen como ingredientes independientes.
+
+Para la prueba de integración, configura `PACHAMOLE_COSTS_TEST_DATABASE_URL` con una base PostgreSQL local vacía y migrada. Ejecuta `pnpm --dir backend exec node --test test/production-costs.test.js`. La prueba usa recetas y pedidos ficticios. En un rollback de aplicación conserva la migración y sus datos.

@@ -29,7 +29,7 @@ async function createOrder(db, order, keyHash, fingerprint, now, schedule) {
 
   const products = await db.product.findMany({
     where: { id: { in: order.items.map(({ productId }) => productId) }, active: true, available: true },
-    select: { id: true, name: true, priceMinor: true },
+    select: { id: true, name: true, priceMinor: true, costSheet: { select: { currentVersionId: true } } },
   });
   if (products.length !== order.items.length) {
     throw new OrderConflictError("Uno o más productos ya no están disponibles.");
@@ -43,7 +43,8 @@ async function createOrder(db, order, keyHash, fingerprint, now, schedule) {
     if (foodTotalMinor > MAX_DATABASE_INT) {
       throw new ValidationError([{ field: "items", message: "El total de comida supera el límite." }]);
     }
-    return { productId, quantity, productNameSnapshot: product.name, unitPriceMinor: product.priceMinor, lineTotalMinor };
+    return { productId, quantity, productNameSnapshot: product.name, unitPriceMinor: product.priceMinor, lineTotalMinor,
+      ...(product.costSheet && { costVersionId: product.costSheet.currentVersionId }) };
   });
 
   // La lectura del rango y la escritura comparten la transacción serializable.

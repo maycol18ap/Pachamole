@@ -87,17 +87,51 @@ model Category {
 }
 
 model Product {
-  id         String      @id @default(uuid()) @db.Uuid
-  categoryId String      @map("category_id") @db.Uuid
-  name       String
-  priceMinor Int         @map("price_minor")
-  active     Boolean
-  available  Boolean
-  category   Category    @relation(fields: [categoryId], references: [id], onDelete: Restrict)
-  orderItems OrderItem[]
+  id           String               @id @default(uuid()) @db.Uuid
+  categoryId   String               @map("category_id") @db.Uuid
+  name         String
+  priceMinor   Int                  @map("price_minor")
+  active       Boolean
+  available    Boolean
+  category     Category             @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  orderItems   OrderItem[]
+  costVersions ProductCostVersion[]
+  costSheet    ProductCostSheet?
 
   @@index([categoryId])
   @@map("products")
+  @@schema("pachamole")
+}
+
+model ProductCostSheet {
+  productId        String             @id @map("product_id") @db.Uuid
+  currentVersionId String             @map("current_version_id") @db.Uuid
+  product          Product            @relation(fields: [productId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  currentVersion   ProductCostVersion @relation(fields: [productId, currentVersionId], references: [productId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@map("product_cost_sheets")
+  @@schema("pachamole")
+}
+
+model ProductCostVersion {
+  id             String             @id @default(uuid()) @db.Uuid
+  productId      String             @map("product_id") @db.Uuid
+  adminId        String             @map("admin_id") @db.Uuid
+  adminUsername  String             @map("admin_username") @db.VarChar(64)
+  createdAt      DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  formulaVersion Int                @map("formula_version")
+  sourceSheet    String?            @map("source_sheet")
+  inputs         Json
+  results        Json
+  product        Product            @relation(fields: [productId], references: [id], onDelete: Restrict)
+  currentFor     ProductCostSheet[]
+  admin          Admin              @relation(fields: [adminId], references: [id], onDelete: Restrict)
+  orderItems     OrderItem[]
+
+  @@unique([productId, id])
+  @@index([productId, createdAt, id])
+  @@index([adminId])
+  @@map("product_cost_versions")
   @@schema("pachamole")
 }
 
@@ -128,18 +162,21 @@ model Order {
 }
 
 model OrderItem {
-  id                  String  @id @default(uuid()) @db.Uuid
-  orderId             String  @map("order_id") @db.Uuid
-  productId           String  @map("product_id") @db.Uuid
-  productNameSnapshot String  @map("product_name_snapshot")
-  unitPriceMinor      Int     @map("unit_price_minor")
+  id                  String              @id @default(uuid()) @db.Uuid
+  orderId             String              @map("order_id") @db.Uuid
+  productId           String              @map("product_id") @db.Uuid
+  productNameSnapshot String              @map("product_name_snapshot")
+  unitPriceMinor      Int                 @map("unit_price_minor")
   quantity            Int
-  lineTotalMinor      Int     @map("line_total_minor")
-  order               Order   @relation(fields: [orderId], references: [id], onDelete: Restrict)
-  product             Product @relation(fields: [productId], references: [id], onDelete: Restrict)
+  lineTotalMinor      Int                 @map("line_total_minor")
+  order               Order               @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  product             Product             @relation(fields: [productId], references: [id], onDelete: Restrict)
+  costVersionId       String?             @map("cost_version_id") @db.Uuid
+  costVersion         ProductCostVersion? @relation(fields: [productId, costVersionId], references: [productId, id], onDelete: Restrict, onUpdate: Restrict)
 
   @@unique([orderId, productId])
   @@index([productId])
+  @@index([productId, costVersionId])
   @@map("order_items")
   @@schema("pachamole")
 }
@@ -185,13 +222,14 @@ model Delivery {
 }
 
 model Admin {
-  id           String         @id @default(uuid()) @db.Uuid
+  id           String               @id @default(uuid()) @db.Uuid
   active       Boolean
-  username     String?        @unique @db.VarChar(64)
-  passwordHash String?        @map("password_hash")
+  username     String?              @unique @db.VarChar(64)
+  passwordHash String?              @map("password_hash")
   auditEvents  AuditEvent[]
   payments     Payment[]
   sessions     AdminSession[]
+  costVersions ProductCostVersion[]
 
   @@map("admins")
   @@schema("pachamole")

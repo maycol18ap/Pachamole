@@ -8,6 +8,7 @@ import { createAdminOrdersRouter } from "./admin-orders.routes.js";
 import { limitAdminRequests } from "./admin-rate-limit.js";
 import { createAdminProductsRouter } from "./admin-products.routes.js";
 import { issueAdminSession, requireAdminSession, revokeAdminSession } from "./admin-session.js";
+import { createOrderCostsRouter, createProductCostsRouter } from "../costs/costs.routes.js";
 
 function validateLogin(req, _res, next) {
   if (!isObject(req.body)) {
@@ -62,7 +63,7 @@ export function createAdminRouter(db, parseJson, { origin, protectedRoutes } = {
     },
   );
 
-  router.use("/orders", requireSession, createAdminOrdersRouter(db, parseJson));
+  router.use("/orders", requireSession, createAdminOrdersRouter(db, parseJson), createOrderCostsRouter(db));
 
   router.post("/logout",
     requireSession,
@@ -70,7 +71,7 @@ export function createAdminRouter(db, parseJson, { origin, protectedRoutes } = {
     (req, res) => revokeAdminSession(db, req, res, allowedOrigin),
   );
 
-  router.use("/products", requireSession, parseJson, createAdminProductsRouter(db));
+  router.use("/products", requireSession, parseJson, createAdminProductsRouter(db), createProductCostsRouter(db));
   if (protectedRoutes) router.use(requireSession, parseJson, protectedRoutes);
   router.use(handleApiNotFound);
   return router;

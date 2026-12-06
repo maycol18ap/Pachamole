@@ -393,3 +393,29 @@ En la revisión del pedido, conserva el estado HTTP y los campos de `error.detai
 **Respuesta.** `200 OK` con `rows` y `nextOffset`. Cuenta solo pagos con estado `verified`. Por universidad devuelve, por ejemplo, `{"rows":[{"universityId":"udi","orderCount":1,"foodTotalMinor":2800}],"nextOffset":null}`. Por producto usa `productId`, `quantity` y `foodTotalMinor` calculado desde los subtotales históricos, por ejemplo `{"rows":[{"productId":"8507c03c-a41e-4451-b32a-21821d56b728","quantity":2,"foodTotalMinor":2800}],"nextOffset":null}`.
 
 [Especificación MVP](../product/SPEC_MVP.md) · [Modelo de datos y estados](MODELO_DATOS_ESTADOS.md) · [Línea base de seguridad](../security/BASELINE.md) · [Roadmap](../planning/ROADMAP.md)
+
+## Costos de producción
+
+Las rutas requieren sesión administrativa vigente y responden con `Cache-Control: no-store`. El guardado requiere el `Origin` permitido. `:productId`, `:versionId` y `:orderId` son UUID. Las rutas públicas de productos, registro y seguimiento conservan su contrato.
+
+| Método y ruta | Respuesta |
+| --- | --- |
+| `GET /api/admin/products/costs` | `{ products, nextOffset }`. Incluye todo el catálogo, ordenado por nombre y UUID. Cada producto contiene `id`, `name`, `priceMinor` del catálogo y `currentCostVersionId` (UUID o `null`). |
+| `GET /api/admin/products/:productId/costs` | `{ product, version }`. `version` es `null` si el producto aún carece de ficha. |
+| `PUT /api/admin/products/:productId/costs` | Recibe `{ expectedVersionId, inputs }`. Para crear, usa `null` y recibe `201`. Para editar, usa el UUID abierto y recibe `200`. Ambos devuelven `{ product, version }`. Cada guardado recalcula y agrega una versión en la misma transacción que cambia la referencia vigente. |
+| `GET /api/admin/products/:productId/costs/history` | `{ versions, nextOffset }`. Incluye metadatos de cada versión, ordenados por fecha y UUID descendentes. |
+| `GET /api/admin/products/:productId/costs/history/:versionId` | `{ version }` con entradas y resultados históricos del producto indicado. |
+| `GET /api/admin/products/:productId/costs/export` | Un XLSX adjunto de la versión vigente. Acepta `?versionId=<uuid>` para descargar una versión histórica del mismo producto. |
+| `GET /api/admin/orders/:orderId/costs` | `{ publicId, coverage, items, subtotal }` con estimaciones referidas al momento del registro. |
+
+Los listados aceptan `limit` de 1 a 100 (por defecto 50) y `offset` entero no negativo (por defecto 0). Una versión contiene `id`, `createdAt`, `adminId`, `adminUsername`, `formulaVersion`, `sourceSheet` (nombre de la hoja importada o `null`), `inputs` y `results`. El historial devuelve los mismos metadatos sin `inputs` ni `results`.
+
+`inputs` contiene `name` (hasta 120 caracteres), `code` (hasta 40, repetible), `portions` (entero de 1 a 100 000), `ingredients` (1 a 100 filas) y `parameters`.
+
+- Cada ingrediente contiene `name` (hasta 120 caracteres), `unit` (hasta 24), `quantity`, `unitCost`, `yield`, `mode` (`calculated` o `manual`), `manualCost` (`null` en modo calculado) e `included` (booleano). Cantidades e importes admiten de 0 a 1 000 000. El rendimiento es una fracción entre 0.000001 y 1.
+- `parameters` contiene las fracciones `variation`, `variableBase`, `laborRatio`, `cisRatio`, `optimalTotal`, `netFactor` y `vatRatio`. Las fracciones están entre 0 y 1. `variableBase`, `optimalTotal` y `netFactor` tienen un mínimo de 0.000001. `vatFactor` es un multiplicador entre 0.000001 y 10 con valor inicial 1.1494. `invoicedPrice`, `menuPrice` y `finalPrice` son importes en bolivianos entre 0 y 1 000 000, con un mínimo de Bs 0.01 para `invoicedPrice`.
+- `results` contiene `ingredientCosts` y los 18 valores del [motor compartido](../../shared/production-costs.mjs). Los resultados tienen un máximo de 10¹². El servidor recibe entradas y controla las fórmulas. Los resultados se almacenan con precisión de coma flotante y la interfaz y Excel los muestran con dos decimales.
+
+Las entradas inválidas devuelven `422 VALIDATION_ERROR`. Un UUID desconocido, inválido o ajeno al producto indicado devuelve `404 NOT_FOUND`. Una versión esperada obsoleta devuelve `409 CONFLICT` y requiere volver a cargar la ficha para decidir qué cambios aplicar.
+
+Cada ítem del pedido devuelve `productId`, `name` de venta, `quantity` y `estimate`. Este último es `null` si el ítem se registró sin versión. Si existe, incluye `versionId`, `versionDate`, `variablePerPortion`, `totalPerPortion`, `variableLine` y `totalLine`. Los importes de línea son cadenas decimales de dos posiciones en bolivianos. Se multiplican los costos históricos por la cantidad y se redondea cada línea a centavos, con mitades hacia arriba. El `subtotal` suma esas líneas y contiene `variable` y `total`, también cadenas decimales. Para `coverage: "none"` el subtotal es `null`. `partial` señala que algunas líneas carecen de estimación y `complete` que todas tienen estimación. Un reintento idempotente conserva las referencias originales.
