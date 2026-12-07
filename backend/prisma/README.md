@@ -116,7 +116,9 @@ pnpm --dir backend db:catalog:sync
 
 La fuente es [catalogo-propuesto.json](../../design-source/catalogo/catalogo-propuesto.json). Cada producto requiere una categoría conocida, un UUID asignado y un precio confirmado en bolivianos con hasta dos decimales. Se guarda el precio en centavos enteros, `enMenuInicial` como `active` y `disponible` como `available`. La carga crea la categoría `extras` y asigna UUID fijos a Guacamole, Crema Agria y Ají Pacha. `Burrito al paso` conserva el UUID de `Nachos Pacha (Combo)` del demo y sale disponible en el catálogo oficial.
 
-La sincronización gestiona productos por UUID y categorías por slug. En una transacción inserta los faltantes, actualiza los productos que coinciden con el demo y deja intactos los que ya coinciden con el oficial. Si un producto gestionado difiere de ambas versiones o una categoría gestionada tiene un nombre distinto, el comando identifica el conflicto, devuelve código `1` y revierte toda la carga. Revisa el registro indicado antes de volver a ejecutar. Las filas ajenas al catálogo, las universidades y el historial de pedidos se conservan. Para cargar universidades en una base nueva, usa `db:seed`.
+La misma carga lee `descripcion` y el WebP de `imagenes/` nombrado en `foto`. Prisma guarda el archivo WebP optimizado en `product_photos`, asociado al UUID. En los productos existentes que aún carecen de foto, la importación incorpora el WebP y completa una descripción vacía. Las fotos y descripciones gestionadas desde **Productos** en el panel se conservan al repetirla.
+
+La sincronización gestiona productos por UUID y categorías por slug. En una transacción inserta los faltantes, actualiza los productos que coinciden con el demo y completa la presentación inicial de las fichas oficiales. Si los campos comerciales de un producto gestionado difieren de ambas versiones o una categoría gestionada tiene un nombre distinto, el comando identifica el conflicto, devuelve código `1` y revierte toda la carga. Revisa el registro indicado antes de volver a ejecutar. Las filas ajenas al catálogo, las universidades y el historial de pedidos se conservan. Para cargar universidades en una base nueva, usa `db:seed`.
 
 En una base vacía, la carga oficial deja 12 productos y 4 categorías. La segunda ejecución informa cero creaciones y cero actualizaciones. Con Express apuntando a la misma base, consulta el catálogo en otra terminal.
 
@@ -142,6 +144,8 @@ pnpm --dir backend exec node --test test/catalog-sync.test.js
 ```
 
 ## Sincronizar el catálogo oficial en Supabase de desarrollo
+
+Aplica también la migración de fichas de catálogo. Para la carga, el rol necesita lectura e inserción en `product_photos`. El rol de Express necesita lectura, inserción y actualización en esa tabla para publicar y reemplazar imágenes.
 
 En **Connect** del proyecto de desarrollo, identifica su referencia y copia una URL PostgreSQL. Se admite la conexión directa y los poolers oficiales de sesión o de transacción. La referencia debe coincidir con el host `db.<referencia>.supabase.co` o con el sufijo `.<referencia>` del usuario en el pooler compartido. Selecciona el proyecto de desarrollo en el panel antes de copiar la referencia.
 

@@ -9,7 +9,7 @@ const deliveryTime = new Intl.DateTimeFormat('es-BO', {
   dateStyle: 'medium', timeStyle: 'short', timeZone: 'America/La_Paz',
 })
 
-function AdminLogin({ notice, onLogin }) {
+export function AdminLogin({ notice, onLogin }) {
   const request = useRef(null)
   const [pending, setPending] = useState(false)
   const [error, setError] = useState(null)
@@ -226,6 +226,7 @@ function OrdersPanel({ onSessionEnd }) {
         <>
           <div className="checkout-actions">
             <button type="button" onClick={endSession} disabled={logout?.pending}>Cerrar sesión</button>
+            <a href="#/admin/productos">Productos</a>
             {logout?.error && <p role="alert">{logout.error}</p>}
           </div>
           {attentionCount > 0 && <AttentionNotice count={attentionCount} onChange={changeFilters} />}

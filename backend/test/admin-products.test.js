@@ -3,12 +3,14 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { once } from "node:events";
 import test from "node:test";
 import { PrismaClient } from "@prisma/client";
+import sharp from "sharp";
 import { assertLocalDatabase, getLocalDatabaseName } from "../prisma/local-database.js";
 import { createApp } from "../src/app.js";
 import { hashAdminPassword } from "../src/modules/admin/admin-credentials.js";
 
 const origin = "http://localhost:5173";
 const validProduct = { name: "Producto demo", categorySlug: "snacks", priceMinor: 1400, active: true, available: true };
+const emptyPresentation = { description: null, imageAlt: null, imageUrl: null };
 
 async function startApi(t, db) {
   const server = createApp(undefined, db, { origin }).listen(0, "127.0.0.1");
@@ -35,6 +37,7 @@ async function expectError(response, status, code) {
 
 test("alta y edición de productos exigen origen permitido y sesión", async (t) => {
   const api = await startApi(t, {});
+  await expectError(await api("/admin/products"), 401, "ADMIN_SESSION_REQUIRED");
   for (const method of ["POST", "PATCH"]) {
     await expectError(await send(api, method, {}), 401, "ADMIN_SESSION_REQUIRED");
     await expectError(await send(api, method, {}, { requestOrigin: "http://localhost:5174" }),
@@ -105,7 +108,7 @@ test("PostgreSQL guarda alta y edición autenticadas y refleja activo y agotado 
   assert.equal(created.headers.get("Cache-Control"), "no-store");
   const { productId, ...product } = await created.json();
   assert.match(productId, /^[\da-f-]{36}$/i);
-  assert.deepEqual(product, validProduct);
+  assert.deepEqual(product, { ...validProduct, ...emptyPresentation });
   const persisted = () => db.product.findUniqueOrThrow({ where: { id: productId } });
   const initial = await persisted();
   assert.equal(initial.categoryId, categories[0].id);
@@ -120,7 +123,7 @@ test("PostgreSQL guarda alta y edición autenticadas y refleja activo y agotado 
   const edit = { name: "Demo editado", categorySlug: "combos", priceMinor: 0, available: false };
   const edited = await patch(edit, options);
   assert.equal(edited.status, 200);
-  assert.deepEqual(await edited.json(), { ...validProduct, ...edit, productId });
+  assert.deepEqual(await edited.json(), { ...validProduct, ...edit, ...emptyPresentation, productId });
   assert.equal((await persisted()).categoryId, categories[1].id);
 
   async function publicProduct() {
@@ -137,9 +140,58 @@ test("PostgreSQL guarda alta y edición autenticadas y refleja activo y agotado 
 
   assert.deepEqual(await publicProduct(), {
     productId, name: edit.name, category: { slug: "combos", name: categories[1].name }, priceMinor: 0, available: false,
+    ...emptyPresentation,
   });
+
+  function upload(changes, buffer, credentials = {}) {
+    const body = new FormData();
+    body.append("product", JSON.stringify(changes));
+    body.append("photo", new Blob([buffer], { type: "image/png" }), "producto.png");
+    return api("/admin/products", {
+      method: "PATCH", headers: { Origin: origin, ...credentials }, body,
+    });
+  }
+
+  const makeImage = (background) =>
+    sharp({ create: { width: 12, height: 12, channels: 3, background } }).png().toBuffer();
+  const firstImage = await makeImage("red");
+  const presentation = { description: "Ficha de prueba", imageAlt: "Foto de prueba" };
+  await expectError(await upload({ productId }, firstImage), 401, "ADMIN_SESSION_REQUIRED");
+  await expectError(await upload({ productId }, Buffer.alloc(2 * 1024 * 1024 + 1), { Cookie: cookie }),
+    413, "PAYLOAD_TOO_LARGE");
+  await expectError(await upload({ productId, ...presentation }, Buffer.from("archivo inválido"), { Cookie: cookie }),
+    415, "UNSUPPORTED_MEDIA_TYPE");
+  assert.equal((await persisted()).description, null);
+  assert.equal(await db.productPhoto.count({ where: { productId } }), 0);
+
+  const photoEdit = await upload({ productId, ...presentation }, firstImage, { Cookie: cookie });
+  assert.equal(photoEdit.status, 200);
+  const firstPhoto = await photoEdit.json();
+  assert.equal(firstPhoto.description, presentation.description);
+  assert.equal(firstPhoto.imageAlt, presentation.imageAlt);
+  assert.match(firstPhoto.imageUrl, new RegExp(`^/api/products/${productId}/photo/[0-9a-f]{64}$`));
+  assert.equal((await publicProduct()).imageUrl, firstPhoto.imageUrl);
+  const firstDelivery = await api(firstPhoto.imageUrl.slice(4));
+  assert.equal(firstDelivery.headers.get("Content-Type"), "image/webp");
+  assert.equal(firstDelivery.status, 200);
+  const { format } = await sharp(Buffer.from(await firstDelivery.arrayBuffer())).metadata();
+  assert.equal(format, "webp");
+
+  const photoReplacement = await upload({ productId }, await makeImage("blue"), { Cookie: cookie });
+  assert.equal(photoReplacement.status, 200);
+  const latest = await photoReplacement.json();
+  assert.notEqual(latest.imageUrl, firstPhoto.imageUrl);
+  assert.equal(latest.description, presentation.description);
+  assert.equal(await db.productPhoto.count({ where: { productId } }), 1);
+  assert.equal((await api(firstPhoto.imageUrl.slice(4))).status, 404);
+
+  const adminList = await api("/admin/products?limit=100", { headers: { Cookie: cookie } });
+  assert.equal(adminList.status, 200);
+  const { products, categories: listedCategories } = await adminList.json();
+  assert.ok(listedCategories.some(({ slug }) => slug === "combos"));
+  assert.deepEqual(products.find((row) => row.productId === productId), latest);
   const deactivated = await patch({ active: false, available: true }, options);
   assert.equal(deactivated.status, 200);
-  assert.deepEqual(await deactivated.json(), { ...validProduct, ...edit, productId, active: false, available: true });
+  assert.deepEqual(await deactivated.json(), { ...latest, active: false, available: true });
   assert.equal(await publicProduct(), undefined);
 });

@@ -87,17 +87,30 @@ model Category {
 }
 
 model Product {
-  id         String      @id @default(uuid()) @db.Uuid
-  categoryId String      @map("category_id") @db.Uuid
-  name       String
-  priceMinor Int         @map("price_minor")
-  active     Boolean
-  available  Boolean
-  category   Category    @relation(fields: [categoryId], references: [id], onDelete: Restrict)
-  orderItems OrderItem[]
+  id          String        @id @default(uuid()) @db.Uuid
+  categoryId  String        @map("category_id") @db.Uuid
+  name        String
+  priceMinor  Int           @map("price_minor")
+  active      Boolean
+  available   Boolean
+  description String?
+  imageAlt    String?       @map("image_alt")
+  category    Category      @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  photo       ProductPhoto?
+  orderItems  OrderItem[]
 
   @@index([categoryId])
   @@map("products")
+  @@schema("pachamole")
+}
+
+model ProductPhoto {
+  productId String  @id @map("product_id") @db.Uuid
+  version   String
+  bytes     Bytes
+  product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@map("product_photos")
   @@schema("pachamole")
 }
 

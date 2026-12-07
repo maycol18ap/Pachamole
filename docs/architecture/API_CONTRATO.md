@@ -4,11 +4,11 @@ La versión identifica el documento. Las rutas conservan el prefijo `/api` y usa
 
 ## GET /api/products
 
-**Implementado en F2-01 (PR #25).** El consumo desde React está previsto en F2-03.
+**Implementado en F2-01 (PR #25).** React consume esta ruta para el menú público.
 
 **Acceso.** Público, sin sesión. **Entrada.** Sin cuerpo. Query opcional `limit` (entero de 1 a 100, por defecto 50) y `offset` (entero de 0 a `Number.MAX_SAFE_INTEGER`, por defecto 0). Cada parámetro, si se envía, admite un único valor compuesto solo por dígitos decimales. Los valores inválidos devuelven `422 VALIDATION_ERROR`, con el campo y el mensaje en `error.details`, antes de consultar PostgreSQL.
 
-**Respuesta.** `200 OK` con `products` y `nextOffset` (`offset + limit` cuando hay otra página o `null` al llegar al final). Express consulta PostgreSQL y devuelve solo productos activos, también cuando están agotados. Orden estable por slug de categoría, nombre y UUID. Cada producto incluye `productId` (UUID), `name`, `category` (`slug` y `name`), `priceMinor` (entero no negativo en centavos de boliviano) y `available` (booleano). Un fallo inesperado devuelve `500 INTERNAL_ERROR` con el formato común.
+**Respuesta.** `200 OK` con `products` y `nextOffset` (`offset + limit` cuando hay otra página o `null` al llegar al final). Express consulta PostgreSQL y devuelve solo productos activos, también cuando están agotados. Orden estable por slug de categoría, nombre y UUID. Cada producto incluye `productId` (UUID), `name`, `category` (`slug` y `name`), `priceMinor` (entero no negativo en centavos de boliviano), `available` (booleano), `description`, `imageAlt` e `imageUrl`. Los tres últimos campos admiten `null`. `imageUrl` es una ruta relativa al origen de Express. El catálogo JSON se revalida al volver a consultarlo. Un fallo inesperado devuelve `500 INTERNAL_ERROR` con el formato común.
 
 Ejemplo de contrato para un catálogo de dos productos. Ambos UUID y precios provienen del seed ficticio de #16.
 
@@ -25,14 +25,20 @@ Accept: application/json
       "name": "Nachos Pacha (Combo)",
       "category": { "slug": "combos", "name": "Combos" },
       "priceMinor": 3500,
-      "available": false
+      "available": false,
+      "description": null,
+      "imageAlt": null,
+      "imageUrl": null
     },
     {
       "productId": "8507c03c-a41e-4451-b32a-21821d56b728",
       "name": "El Originario",
       "category": { "slug": "snacks", "name": "Snacks" },
       "priceMinor": 1400,
-      "available": true
+      "available": true,
+      "description": null,
+      "imageAlt": null,
+      "imageUrl": null
     }
   ],
   "nextOffset": null
@@ -52,6 +58,10 @@ Error del catálogo (`500`, mismo payload genérico de #17).
 ```
 
 React muestra carga mientras espera, comprueba `response.ok` antes de leer `products` y usa `error.message` cuando recibe un error JSON. Si falla la red o no puede leer la respuesta, muestra un mensaje local y ofrece reintento. En la primera página, `products: []` muestra el estado vacío. Para cada fila, usa `productId` como clave y como referencia del carrito. Formatea `priceMinor / 100` con `Intl.NumberFormat("es-BO", { style: "currency", currency: "BOB" })`. Así, El Originario muestra Bs 14,00 y permite agregar. El combo muestra Bs 35,00 y «Agotado», con el botón de agregar deshabilitado. La disponibilidad se vuelve a comprobar en Express al registrar el pedido.
+
+## GET /api/products/:productId/photo/:version
+
+Sirve el WebP público de catálogo asociado al UUID y a la versión entregados en `imageUrl`. Una solicitud por la versión vigente devuelve `200 image/webp` con `Cache-Control: public, max-age=3600`. Si falta el archivo o la versión ya cambió, devuelve `404 NOT_FOUND`. Esta ruta publica fotos del catálogo, incluidas las de fichas que pueden estar ocultas del listado. Las imágenes de comprobantes conservan sus rutas privadas.
 
 ## GET /api/health
 
@@ -332,9 +342,11 @@ Ambos endpoints vuelven a leer los estados si PostgreSQL detecta un conflicto de
 
 Elegir el método conserva el estado del pedido, el estado del pago y el total de productos. El despacho es una acción explícita en `/status`. El costo de envío se informa y coordina manualmente antes del despacho y se paga aparte del QR de productos. La API guarda la nota para administración y registra quién actualizó la coordinación, sin copiar el texto libre a la auditoría.
 
-## POST y PATCH /api/admin/products
+## GET, POST y PATCH /api/admin/products
 
-**Implementado en F4-07 (#48).** Las dos escrituras requieren un origen permitido y una sesión vigente de un administrador activo. Una escritura exitosa registra actividad en la sesión.
+**Implementado en F4-07 (#48) y ampliado para gestionar fichas.** Las tres operaciones requieren una sesión vigente de un administrador activo. Las escrituras también requieren un origen permitido y registran actividad en la sesión.
+
+**Listado.** `GET` usa los mismos parámetros de paginación del catálogo público y devuelve `products`, `nextOffset` y `categories` (arreglo de `{slug, name}`). Incluye productos inactivos y ordena por nombre y UUID. Cada ficha incluye los campos de escritura, `productId` e `imageUrl`.
 
 **Alta.** `POST` exige los cinco campos del ejemplo. Devuelve `201 Created` con los valores guardados y el `productId` (UUID asignado por Express).
 
@@ -342,15 +354,21 @@ Elegir el método conserva el estado del pedido, el estado del pago y el total d
 {"name":"Producto demo","categorySlug":"snacks","priceMinor":1400,"active":true,"available":true}
 ```
 
-**Edición.** `PATCH` exige `productId` (UUID) y al menos uno de los campos del alta. Conserva los campos omitidos y devuelve `200 OK` con el mismo formato del alta. Por ejemplo, `{"productId":"8507c03c-a41e-4451-b32a-21821d56b728","available":false}` marca el producto como agotado. El catálogo público sigue mostrando los productos activos agotados. `active: false` retira el producto del catálogo público con independencia de su disponibilidad.
+**Edición.** `PATCH` exige `productId` (UUID) y al menos un campo editable o una foto. Conserva los campos omitidos y devuelve `200 OK` con el mismo formato del alta. Por ejemplo, `{"productId":"8507c03c-a41e-4451-b32a-21821d56b728","available":false}` marca el producto como agotado. El catálogo público sigue mostrando los productos activos agotados. `active: false` retira el producto del catálogo público con independencia de su disponibilidad.
 
 El nombre debe contener texto, admite hasta 100 caracteres y se guarda sin espacios en los extremos. `categorySlug` debe corresponder al slug exacto de una categoría existente y admite hasta 100 caracteres. `priceMinor` acepta enteros de 0 a 2 147 483 647 en centavos de boliviano. `active` y `available` son booleanos JSON.
+
+`description` (hasta 500 caracteres) e `imageAlt` (hasta 200) son opcionales y admiten `null` para limpiar el texto. La respuesta incluye los dos campos y `imageUrl`, que vale `null` mientras el producto carezca de foto.
+
+**Subida opcional.** Para adjuntar o reemplazar una foto, envía `multipart/form-data` con el objeto serializado como JSON en `product` y un archivo en `photo`. Admite JPG, PNG o WebP fijos de hasta 2 MiB y 16 megapíxeles. Express comprueba el contenido y lo convierte a un WebP de hasta 1280 píxeles por lado. La ficha y la foto se guardan en la misma transacción. Un reemplazo cambia la URL cuando cambia el WebP publicado.
 
 | HTTP | Código | Cuándo aplica |
 | --- | --- | --- |
 | `401` | `ADMIN_SESSION_REQUIRED` | Falta una sesión administrativa válida. |
 | `403` | `ADMIN_ORIGIN_FORBIDDEN` | El origen está ausente o no está autorizado. |
 | `404` | `NOT_FOUND` | El UUID válido de una edición no corresponde a un producto. |
+| `413` | `PAYLOAD_TOO_LARGE` | La foto supera el límite permitido. |
+| `415` | `UNSUPPORTED_MEDIA_TYPE` | La foto es inválida o usa un tipo o dimensiones incompatibles. |
 | `422` | `VALIDATION_ERROR` | El cuerpo incumple el contrato, incluye campos desconocidos o indica una categoría inexistente. |
 
 Para ejecutar la integración, configura `PACHAMOLE_ADMIN_TEST_DATABASE_URL` con una base local descartable y migrada, como `pachamole_test_admin_products`, y ejecuta `pnpm --dir backend exec node --test test/admin-products.test.js`. [Configuración de PostgreSQL local](../../backend/prisma/README.md#autenticación-administrativa).

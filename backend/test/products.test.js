@@ -84,6 +84,9 @@ test("el catálogo consulta PostgreSQL, pagina y expone únicamente los campos p
             category: { slug: category.slug, name: category.name },
             priceMinor: product.priceMinor,
             available: product.available,
+            description: null,
+            imageAlt: null,
+            imageUrl: null,
           }],
           nextOffset,
         });

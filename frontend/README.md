@@ -10,6 +10,21 @@ El navegador usa `http://localhost:3000` como URL base de Express. Para cambiarl
 
 Si el menú muestra «Ocurrió un error interno», consulta `curl -i http://localhost:3000/api/products` con Express iniciado. Un `500 INTERNAL_ERROR` viene del servidor. Comprueba que PostgreSQL esté iniciado, que `backend/.env` tenga una `DATABASE_URL` válida y que la migración se haya aplicado a la base configurada. `/api/health` solo comprueba que Express responde.
 
+## Encabezado y menú público
+
+`Header.tsx` de la entrega se adapta en [PublicHeader.jsx](src/public-menu/PublicHeader.jsx). `MenuPage.tsx` y `ProductModal.tsx` pasan a tarjetas, secciones y un diálogo nativo en [PublicMenu.jsx](src/public-menu/PublicMenu.jsx). React conecta la búsqueda, el detalle y las cantidades al catálogo y al carrito existentes. La búsqueda recorre las páginas de Express y «Cargar más» sigue disponible al explorar el menú sin filtrar.
+
+Express entrega la ficha completa por UUID, incluida la descripción, el texto alternativo y la URL de la foto. Los artículos sin imagen muestran «Sin foto». El seed de prueba conserva sus nueve fichas comerciales y el comando de catálogo oficial carga las doce descripciones y fotos de Diseño. [Importación inicial](../backend/prisma/README.md#sincronizar-el-catálogo-oficial-en-postgresql-local)
+
+Para mantener el catálogo, inicia sesión en `#/admin/pedidos` y abre **Productos**. Puedes crear un producto o editar su descripción, foto, precio y disponibilidad. Al guardar, **Ver menú en otra pestaña** abre una consulta nueva a Express con la ficha vigente. Cada archivo JPG, PNG o WebP admite hasta 2 MiB y 16 megapíxeles.
+
+### Edición manual de recursos
+
+- **Fondo.** En el bloque `.public-site:has(> .public-menu)::before` cambia `background-size` para ajustar la escala del SVG, `background-position` para moverlo y `opacity` para graduar su intensidad. El valor de `background-image` apunta al SVG elegido en `src/assets/background/`. [public-menu.css](src/public-menu/public-menu.css)
+- **Fuentes.** Los tres bloques `@font-face` al principio del CSS apuntan a Nunito Sans normal y cursiva (200–1000) y Truculenta normal (100–900), instaladas en `src/assets/fonts/`. En `.public-site`, `--public-display` selecciona la familia de títulos y `--public-body` la del texto general. [public-menu.css](src/public-menu/public-menu.css)
+
+El logo del encabezado se carga desde `src/assets/logo_pachamole.svg`. El icono de compra del ZIP ajustado se puede conectar en el enlace `.public-cart-link`. [PublicHeader.jsx](src/public-menu/PublicHeader.jsx) · [Inventario de Diseño](../design-source/INVENTARIO_MENU.md#recursos-de-la-demo-sin-webp-en-el-catálogo)
+
 ## Comprobación manual
 
 - Con el seed cargado, abre el menú. Aparecen seis productos con precios en bolivianos. El combo Nachos Pacha figura como «Agotado» y su botón está deshabilitado. «Cargar más» muestra los tres productos restantes.
