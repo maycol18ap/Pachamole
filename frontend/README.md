@@ -12,7 +12,7 @@ Si el menú muestra «Ocurrió un error interno», consulta `curl -i http://loca
 
 ## Encabezado y menú público
 
-`Header.tsx` de la entrega se adapta en [PublicHeader.jsx](src/public-menu/PublicHeader.jsx). `MenuPage.tsx` y `ProductModal.tsx` pasan a tarjetas, secciones y un diálogo nativo en [PublicMenu.jsx](src/public-menu/PublicMenu.jsx). React conecta la búsqueda, el detalle y las cantidades al catálogo y al carrito existentes. La búsqueda recorre las páginas de Express y «Cargar más» sigue disponible al explorar el menú sin filtrar.
+`Header.tsx` de la entrega se adapta en [PublicHeader.jsx](src/public-menu/PublicHeader.jsx). `MenuPage.tsx` y `ProductModal.tsx` pasan a tarjetas, secciones y un diálogo nativo en [PublicMenu.jsx](src/public-menu/PublicMenu.jsx). React conecta la búsqueda, el detalle y las cantidades al catálogo y al carrito existentes. Al entrar al menú, React recorre automáticamente las páginas de Express y muestra todas las secciones cuando termina la carga.
 
 Express entrega la ficha completa por UUID, incluida la descripción, el texto alternativo y la URL de la foto. Los artículos sin imagen muestran «Sin foto». El seed de prueba conserva sus nueve fichas comerciales y el comando de catálogo oficial carga las doce descripciones y fotos de Diseño. [Importación inicial](../backend/prisma/README.md#sincronizar-el-catálogo-oficial-en-postgresql-local)
 
@@ -23,13 +23,13 @@ Para mantener el catálogo, inicia sesión en `#/admin/pedidos` y abre **Product
 - **Fondo.** En el bloque `.public-site:has(> .public-menu)::before` cambia `background-size` para ajustar la escala del SVG, `background-position` para moverlo y `opacity` para graduar su intensidad. El valor de `background-image` apunta al SVG elegido en `src/assets/background/`. [public-menu.css](src/public-menu/public-menu.css)
 - **Fuentes.** Los tres bloques `@font-face` al principio del CSS apuntan a Nunito Sans normal y cursiva (200–1000) y Truculenta normal (100–900), instaladas en `src/assets/fonts/`. En `.public-site`, `--public-display` selecciona la familia de títulos y `--public-body` la del texto general. [public-menu.css](src/public-menu/public-menu.css)
 
-El logo del encabezado se carga desde `src/assets/logo_pachamole.svg`. El icono de compra del ZIP ajustado se puede conectar en el enlace `.public-cart-link`. [PublicHeader.jsx](src/public-menu/PublicHeader.jsx) · [Inventario de Diseño](../design-source/INVENTARIO_MENU.md#recursos-de-la-demo-sin-webp-en-el-catálogo)
+El encabezado carga el logo desde `src/assets/logo_pachamole.svg` y el icono del carrito desde `src/assets/icono_carrito.svg`. El enlace del carrito muestra junto al icono el contador de artículos. [PublicHeader.jsx](src/public-menu/PublicHeader.jsx)
 
 ## Comprobación manual
 
-- Con el seed cargado, abre el menú. Aparecen seis productos con precios en bolivianos. El combo Nachos Pacha figura como «Agotado» y su botón está deshabilitado. «Cargar más» muestra los tres productos restantes.
+- Con el seed cargado, abre el menú. Después de «Cargando menú…», aparecen los nueve productos agrupados por categoría. El combo Nachos Pacha figura como «Agotado» y su botón está deshabilitado.
 - Detén Express antes de abrir el menú. Debe aparecer un mensaje de error con «Reintentar». Vuelve a iniciar Express y pulsa el botón para recuperar el catálogo.
-- Detén Express después de cargar los primeros seis productos. Pulsa «Cargar más» y verifica que los productos visibles sigan en pantalla. Inicia Express y pulsa «Reintentar carga de más productos».
+- Bloquea la segunda página de `GET /api/products` en las herramientas de red antes de abrir el menú. Comprueba que se muestra el error y que las tarjetas esperan a que el catálogo esté completo. Desbloquea la solicitud y pulsa «Reintentar». React retoma la página pendiente y muestra las secciones completas.
 - Con un catálogo de prueba que devuelva El Originario disponible a `priceMinor: 1500`, agrégalo dos veces y abre «Carrito». Debe haber una sola línea con cantidad 2 y Bs 30,00 tanto en la línea como en «Subtotal estimado». El servidor confirmará el subtotal al registrar el pedido.
 - Usa «−» y «+», vuelve al menú y comprueba que la cantidad se conserve. «−» se deshabilita en 1 y «Quitar» en la última línea deja el carrito vacío. Intenta agregar un producto agotado y verifica que el botón esté deshabilitado. Las cantidades se conservan en memoria mientras navegas y se reinician al recargar la página.
 - Abre `#/checkout` con el carrito vacío y usa «Volver al menú». Agrega un producto, abre el carrito y pulsa «Continuar a los datos de entrega». Con el seed local, el selector ofrece UDI, Univalle y UCEBOL.

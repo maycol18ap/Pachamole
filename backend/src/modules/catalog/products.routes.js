@@ -16,7 +16,7 @@ export function createProductsRouter(db) {
 
     const rows = await db.product.findMany({
       where: { active: true },
-      orderBy: [{ category: { slug: "asc" } }, { name: "asc" }, { id: "asc" }],
+      orderBy: [{ category: { slug: "asc" } }, { priceMinor: "asc" }, { name: "asc" }, { id: "asc" }],
       skip: offset,
       take: limit + 1,
       select: {

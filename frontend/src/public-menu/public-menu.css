@@ -31,6 +31,7 @@
   --public-ink: #133412;
   --public-green: #3f843e;
   --public-red: #b31c2f;
+  --public-button-hover: #60010c;
   --public-cream: #fcebd2;
   --public-body: 'Nunito Sans', system-ui, sans-serif;
   --public-display: Truculenta, system-ui, sans-serif;
@@ -84,8 +85,30 @@
   cursor: pointer;
 }
 
-.public-site :is(.public-header, .public-menu) button:disabled {
-  cursor: not-allowed;
+.public-site :is(
+  button:not(.public-search button, .public-categories button, .public-product-image, .public-product-copy button),
+  .catalog-button
+) {
+  color: #fff;
+  background-color: var(--public-red);
+  border-color: transparent;
+
+  @media (hover: hover) {
+    &:hover:not(:disabled) {
+      background-color: var(--public-button-hover);
+    }
+  }
+
+  &:active:not(:disabled) {
+    background-color: var(--public-green);
+  }
+
+  &:disabled {
+    color: #455544;
+    background-color: #e4e9e2;
+    opacity: 1;
+    cursor: not-allowed;
+  }
 }
 
 .public-site :is(.public-header, .public-menu) :is(a, button, input):focus-visible,
@@ -100,7 +123,7 @@
   top: 0;
   border-bottom: 1px solid rgb(255 255 255 / 50%);
   background: linear-gradient(180deg, rgb(249 231 198 / 90%), rgb(247 226 188 / 84%));
-  backdrop-filter: blur(22px) saturate(185%);
+  backdrop-filter: blur(12px) saturate(185%);
   box-shadow: 0 6px 28px rgb(19 52 18 / 8%);
 }
 
@@ -206,6 +229,13 @@
   background: rgb(63 132 62 / 15%);
 }
 
+.public-site .public-cart-icon {
+  display: block;
+  width: clamp(40px, 6vw, 48px);
+  aspect-ratio: 8 / 7;
+  object-fit: contain;
+}
+
 .public-site .public-cart-link span {
   min-width: 1.5em;
   padding-inline: 2px;
@@ -243,11 +273,11 @@
 .public-site .public-categories button {
   min-height: 36px;
   padding: 6px 16px;
-  border: 1px solid rgb(19 52 18 / 40%);
+  border: 1px solid var(--public-green);
   border-radius: 10px;
   background: #fff;
   font-size: 0.77rem;
-  font-weight: 800;
+  font-weight: 600;
   letter-spacing: 0.06em;
   text-transform: uppercase;
 }
@@ -387,25 +417,15 @@
 
 .public-site .public-menu button.public-action {
   min-height: 38px;
+  min-width:150px;
   padding: 6px 15px;
   border-radius: 999px;
-  color: #fff;
-  background: var(--public-ink);
-  font-size: 0.82rem;
+  font-size: 0.75rem;
   font-weight: 800;
 }
 
 .public-site .public-menu button.public-action-add {
-  background: var(--public-red);
-}
-
-.public-site .public-menu button.public-action-add:hover:enabled {
-  background: #991526;
-}
-
-.public-site .public-menu button.public-action:disabled {
-  color: #455544;
-  background: #e4e9e2;
+  font-weight: 500;
 }
 
 .public-site .public-search-summary,
@@ -478,7 +498,6 @@
   width: 40px;
   height: 40px;
   border-radius: 50%;
-  background: #fff;
   box-shadow: var(--public-shadow);
   font-size: 1.5rem;
 }
@@ -532,10 +551,6 @@
   border-radius: 50%;
 }
 
-.public-site .public-quantity-control button:disabled {
-  opacity: 0.65;
-}
-
 @media (min-width: 640px) {
   .public-site .public-header-inner {
     grid-template-columns: auto 1fr minmax(180px, 320px) auto;
@@ -583,9 +598,9 @@
 
 @media (hover: hover) {
   .public-site .public-categories button:hover {
-    border-color: var(--public-ink);
+    border-color: #3F843E;
     color: #fff;
-    background: var(--public-ink);
+    background: #3F843E;
   }
 
   .public-site .public-product:hover {

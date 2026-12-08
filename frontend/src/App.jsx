@@ -84,8 +84,7 @@ function Cart({ products, cart, dispatch }) {
 
 function App() {
   const [products, setProducts] = useState([])
-  const [nextOffset, setNextOffset] = useState(null)
-  const [requestedOffset, setRequestedOffset] = useState(0)
+  const [nextOffset, setNextOffset] = useState(0)
   const [error, setError] = useState(null)
   const [searchQuery, setSearchQuery] = useState('')
   const [cart, dispatch] = useReducer(cartReducer, null, () => new Map())
@@ -101,11 +100,9 @@ function App() {
   const isTracking = hash === '#/pedido' || hash.startsWith(trackingPrefix)
   const isAdminProducts = hash === '#/admin/productos'
   const isAdmin = hash === '#/admin/pedidos' || isAdminProducts
-  const shouldLoadCatalog = !isTracking && !isAdmin
   const isMenu = !isCart && !isCheckout && !isReview && !isTracking && !isAdmin
   const registrationLocked = registration?.pending || registration?.uncertain
-  const searchOffset = isMenu && searchQuery.trim() && !error && !registrationLocked ? nextOffset : null
-  const activeOffset = requestedOffset ?? searchOffset
+  const shouldLoadCatalog = isMenu && !registrationLocked
 
   useEffect(() => {
     function updateRoute() {
@@ -117,13 +114,13 @@ function App() {
   }, [])
 
   useEffect(() => {
-    if (!shouldLoadCatalog || activeOffset === null) return
+    if (!shouldLoadCatalog || nextOffset === null || error) return
 
     const controller = new AbortController()
 
     async function loadPage() {
       try {
-        const page = await fetchProducts(activeOffset, controller.signal)
+        const page = await fetchProducts(nextOffset, controller.signal)
         if (controller.signal.aborted) return
 
         setProducts((current) => {
@@ -136,19 +133,12 @@ function App() {
         setNextOffset(page.nextOffset)
       } catch (cause) {
         if (!controller.signal.aborted) setError(cause.message)
-      } finally {
-        if (!controller.signal.aborted) setRequestedOffset(null)
       }
     }
 
     loadPage()
     return () => controller.abort()
-  }, [shouldLoadCatalog, activeOffset])
-
-  function requestPage(offset) {
-    setError(null)
-    setRequestedOffset(offset)
-  }
+  }, [shouldLoadCatalog, nextOffset, error])
 
   function searchMenu(query) {
     setSearchQuery(query)
@@ -264,10 +254,9 @@ function App() {
             cart={cart}
             searchQuery={searchQuery}
             onClearSearch={() => searchMenu('')}
-            activeOffset={activeOffset}
-            nextOffset={nextOffset}
+            loading={nextOffset !== null && !error}
             error={error}
-            onRequestPage={requestPage}
+            onRetry={() => setError(null)}
             onAdd={(product, quantity) => updateCart({
               type: quantity === undefined ? 'add' : 'add-many',
               product,

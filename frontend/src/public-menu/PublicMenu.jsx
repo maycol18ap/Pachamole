@@ -143,14 +143,14 @@ function ProductDetail({ product, onClose, onAdd }) {
 }
 
 export default function PublicMenu({
-  products, cart, searchQuery, onClearSearch, activeOffset, nextOffset, error, onRequestPage, onAdd,
+  products, cart, searchQuery, onClearSearch, loading, error, onRetry, onAdd,
 }) {
   const [inspectedItem, setInspectedItem] = useState(null)
   const sectionHeadings = useRef(new Map())
   const query = searchText(searchQuery.trim())
-  const sections = menuSections(products, query)
+  const ready = !loading && !error
+  const sections = ready ? menuSections(products, query) : []
   const resultCount = sections.reduce((sum, section) => sum + section.items.length, 0)
-  const loading = activeOffset !== null
 
   return (
     <>
@@ -171,18 +171,14 @@ export default function PublicMenu({
         </nav>
       )}
 
-      {query && products.length > 0 && (
+      {ready && query && products.length > 0 && (
         <div className="public-search-summary">
-          <p role="status">
-            {nextOffset === null
-              ? `Resultados para “${searchQuery.trim()}”: ${resultCount}`
-              : `Resultados cargados para “${searchQuery.trim()}”: ${resultCount}`}
-          </p>
+          <p role="status">Resultados para “{searchQuery.trim()}”: {resultCount}</p>
           <button className="public-action" type="button" onClick={onClearSearch}>Ver todo el menú</button>
         </div>
       )}
 
-      {!loading && !error && nextOffset === null && (
+      {ready && (
         products.length === 0
           ? <p className="public-menu-notice" role="status">El catálogo está vacío por el momento.</p>
           : resultCount === 0 && (
@@ -217,19 +213,14 @@ export default function PublicMenu({
         </section>
       ))}
 
-      {(loading || error || nextOffset !== null) && (
+      {(loading || error) && (
         <div className="public-menu-status">
-          {loading && <p role="status">{activeOffset === 0 ? 'Cargando catálogo…' : 'Cargando más productos…'}</p>}
-          {error && <p role="alert">{error}</p>}
-          {(error || (nextOffset !== null && !query)) && (
-            <button
-              className="public-action"
-              type="button"
-              disabled={loading}
-              onClick={() => onRequestPage(nextOffset ?? 0)}
-            >
-              {error ? (nextOffset === null ? 'Reintentar' : 'Reintentar carga de más productos') : 'Cargar más'}
-            </button>
+          {loading && <p role="status">Cargando menú…</p>}
+          {error && (
+            <>
+              <p role="alert">{error}</p>
+              <button className="public-action" type="button" onClick={onRetry}>Reintentar</button>
+            </>
           )}
         </div>
       )}

@@ -1,4 +1,6 @@
+import cartIcon from '../assets/icono_carrito.svg'
 import logoPachamole from '../assets/logo_pachamole.svg'
+
 export default function PublicHeader({ isMenu, isCart, cart, searchQuery, onSearchChange }) {
   let cartCount = 0
   for (const quantity of cart.values()) cartCount += quantity
@@ -31,8 +33,14 @@ export default function PublicHeader({ isMenu, isCart, cart, searchQuery, onSear
             <span className="public-search-icon" aria-hidden="true" />
           </button>
         </form>
-        <a className="public-cart-link" href="#/carrito" aria-current={isCart ? 'page' : undefined}>
-          Carrito <span aria-label={`${cartCount} artículos`}>{cartCount}</span>
+        <a
+          className="public-cart-link"
+          href="#/carrito"
+          aria-current={isCart ? 'page' : undefined}
+          aria-label={`Carrito (${cartCount} ${cartCount === 1 ? 'artículo' : 'artículos'})`}
+        >
+          <img className="public-cart-icon" src={cartIcon} alt="" />
+          <span aria-hidden="true">{cartCount}</span>
         </a>
       </div>
     </header>
