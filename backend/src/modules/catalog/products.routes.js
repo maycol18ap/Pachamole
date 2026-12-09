@@ -1,9 +1,10 @@
 import { Router } from "express";
 import { ValidationError } from "../../middleware/api-errors.js";
+import { readVerifiedMedia } from "../media/supabase-media-storage.js";
 import { readPagination } from "../../middleware/pagination.js";
 import { productIdPattern, productPresentation, productPresentationSelect } from "./product-presentation.js";
 
-export function createProductsRouter(db) {
+export function createProductsRouter(db, mediaStorage) {
   const router = Router();
 
   router.get("/products", async (req, res) => {
@@ -48,15 +49,19 @@ export function createProductsRouter(db) {
     const { productId, version } = req.params;
     const valid = productId.length === 36 && productIdPattern.test(productId) &&
       version.length === 64 && /^[0-9a-f]+$/.test(version);
+    const where = { productId, version };
     const photo = valid && await db.productPhoto.findFirst({
-      where: { productId, version },
-      select: { bytes: true },
+      where,
+      select: mediaStorage ? { storagePath: true } : { bytes: true },
     });
-    if (!photo) return res.status(404).json({ error: { code: "NOT_FOUND", message: "Foto no encontrada." } });
+    const bytes = photo && (photo.bytes
+      ?? await readVerifiedMedia(mediaStorage, "product", productId, version, photo.storagePath)
+      ?? (await db.productPhoto.findFirst({ where, select: { bytes: true } }))?.bytes);
+    if (!bytes) return res.status(404).json({ error: { code: "NOT_FOUND", message: "Foto no encontrada." } });
 
     res.set("Cache-Control", "public, max-age=3600");
     res.set("X-Content-Type-Options", "nosniff");
-    return res.type("image/webp").send(Buffer.from(photo.bytes));
+    return res.type("image/webp").send(Buffer.from(bytes));
   });
 
   return router;

@@ -106,10 +106,11 @@ model Product {
 }
 
 model ProductPhoto {
-  productId String  @id @map("product_id") @db.Uuid
-  version   String
-  bytes     Bytes
-  product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+  productId   String  @id @map("product_id") @db.Uuid
+  version     String
+  bytes       Bytes
+  storagePath String? @map("storage_path")
+  product     Product @relation(fields: [productId], references: [id], onDelete: Cascade)
 
   @@map("product_photos")
   @@schema("pachamole")
@@ -124,6 +125,7 @@ model HomeBanner {
   expectedPriceMinor Int?    @map("expected_price_minor")
   imageVersion       String  @map("image_version")
   imageBytes         Bytes   @map("image_bytes")
+  storagePath        String? @map("storage_path")
   product            Product @relation(fields: [productId], references: [id], onDelete: Restrict)
 
   @@index([productId])

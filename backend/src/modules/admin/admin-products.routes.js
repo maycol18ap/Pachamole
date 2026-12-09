@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { Router } from "express";
 import multer from "multer";
 import { ValidationError } from "../../middleware/api-errors.js";
@@ -5,6 +6,7 @@ import { readPagination } from "../../middleware/pagination.js";
 import { isNonEmptyText, validateJsonObject } from "../../middleware/validation.js";
 import { maxProductPhotoBytes, prepareProductPhoto, productIdPattern, productPresentation,
   productPresentationSelect } from "../catalog/product-presentation.js";
+import { storeAdminMedia } from "../media/supabase-media-storage.js";
 import { recordAdminActivity } from "./admin-session.js";
 
 const maxPriceMinor = 2_147_483_647;
@@ -86,7 +88,11 @@ function serializeProduct(product) {
   };
 }
 
-export function createAdminProductsRouter(db) {
+function missingProduct(res) {
+  return res.status(404).json({ error: { code: "NOT_FOUND", message: "Producto no encontrado." } });
+}
+
+export function createAdminProductsRouter(db, mediaStorage) {
   const router = Router();
 
   router.get("/", async (req, res) => {
@@ -121,23 +127,30 @@ export function createAdminProductsRouter(db) {
       if (name !== undefined) data.name = name.trim();
       if (description !== undefined) data.description = description?.trim() || null;
       if (imageAlt !== undefined) data.imageAlt = imageAlt?.trim() || null;
-      if (req.file) {
-        const photo = await prepareProductPhoto(req.file.buffer);
-        if (!photo) {
-          return res.status(415).json({
-            error: { code: "UNSUPPORTED_MEDIA_TYPE", message: "Usa una foto JPG, PNG o WebP válida de hasta 16 megapíxeles." },
-          });
-        }
-        data.photo = editing ? { upsert: { create: photo, update: photo } } : { create: photo };
+      const photo = req.file && await prepareProductPhoto(req.file.buffer);
+      if (req.file && !photo) {
+        return res.status(415).json({
+          error: { code: "UNSUPPORTED_MEDIA_TYPE", message: "Usa una foto JPG, PNG o WebP válida de hasta 16 megapíxeles." },
+        });
       }
       let product;
       try {
-        product = await db.$transaction(async (tx) => {
-          if (categorySlug !== undefined) {
-            const category = await tx.category.findUnique({ where: { slug: categorySlug }, select: { id: true } });
-            if (!category) throw unknownCategory();
-            data.categoryId = category.id;
+        if (categorySlug !== undefined) {
+          const category = await db.category.findUnique({ where: { slug: categorySlug }, select: { id: true } });
+          if (!category) throw unknownCategory();
+          data.categoryId = category.id;
+        }
+        if (photo) {
+          if (editing && !await db.product.findUnique({ where: { id: productId }, select: { id: true } })) {
+            return missingProduct(res);
           }
+          const id = editing ? productId : randomUUID();
+          const storagePath = await storeAdminMedia(mediaStorage, "product", id, photo);
+          const image = { ...photo, storagePath };
+          if (!editing) data.id = id;
+          data.photo = editing ? { upsert: { create: image, update: image } } : { create: image };
+        }
+        product = await db.$transaction(async (tx) => {
           const saved = editing
             ? await tx.product.update({ where: { id: productId }, data, include: productInclude })
             : await tx.product.create({ data, include: productInclude });
@@ -146,9 +159,7 @@ export function createAdminProductsRouter(db) {
         });
       } catch (error) {
         if (error.code === "P2003" && categorySlug !== undefined) throw unknownCategory();
-        if (editing && error.code === "P2025") {
-          return res.status(404).json({ error: { code: "NOT_FOUND", message: "Producto no encontrado." } });
-        }
+        if (editing && error.code === "P2025") return missingProduct(res);
         throw error;
       }
       return res.status(editing ? 200 : 201).json(serializeProduct(product));

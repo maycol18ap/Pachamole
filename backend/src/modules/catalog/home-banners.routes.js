@@ -1,9 +1,11 @@
+import { randomUUID } from "node:crypto";
 import { Router } from "express";
 import multer from "multer";
 import { ValidationError } from "../../middleware/api-errors.js";
 import { readPagination } from "../../middleware/pagination.js";
 import { isNonEmptyText, validateJsonObject } from "../../middleware/validation.js";
 import { recordAdminActivity } from "../admin/admin-session.js";
+import { readVerifiedMedia, storeAdminMedia } from "../media/supabase-media-storage.js";
 import { maxProductPhotoBytes, prepareCatalogImage, productIdPattern } from "./product-presentation.js";
 
 const maxInteger = 2_147_483_647;
@@ -103,41 +105,56 @@ function missingBanner(res) {
   return res.status(404).json({ error: { code: "NOT_FOUND", message: "Anuncio no encontrado." } });
 }
 
-function getImage(db, publicOnly) {
+function getImage(db, publicOnly, mediaStorage) {
   return async (req, res) => {
     if (publicOnly) res.set("Cache-Control", "no-cache");
     const { bannerId, version } = req.params;
     if (!isUuid(bannerId) || version.length !== 64 || !/^[a-f0-9]+$/.test(version)) return missingBanner(res);
+    const where = { id: bannerId, imageVersion: version, ...(publicOnly && publicWhere) };
+    const publication = { expectedPriceMinor: true, product: { select: { priceMinor: true } } };
     const banner = await db.homeBanner.findUnique({
-      where: { id: bannerId, imageVersion: version, ...(publicOnly && publicWhere) },
-      select: { imageBytes: true, expectedPriceMinor: true, product: { select: { priceMinor: true } } },
+      where,
+      select: { ...publication, ...(mediaStorage ? { storagePath: true } : { imageBytes: true }) },
     });
     if (!banner || (publicOnly && !matchesPrice(banner))) return missingBanner(res);
+
+    let bytes = banner.imageBytes ?? await readVerifiedMedia(mediaStorage, "banner", bannerId, version, banner.storagePath);
+    if (!bytes) {
+      const fallback = await db.homeBanner.findUnique({ where, select: { ...publication, imageBytes: true } });
+      if (!fallback || (publicOnly && !matchesPrice(fallback))) return missingBanner(res);
+      bytes = fallback.imageBytes;
+    }
     res.set("X-Content-Type-Options", "nosniff");
-    return res.type("image/webp").send(Buffer.from(banner.imageBytes));
+    return res.type("image/webp").send(Buffer.from(bytes));
   };
 }
 
-function writeBanner(db, editing) {
+function writeBanner(db, editing, mediaStorage) {
   return async (req, res) => {
     const data = { ...req.body };
     if (data.imageAlt !== undefined) data.imageAlt = data.imageAlt.trim();
-    if (req.file) {
-      const image = await prepareCatalogImage(req.file.buffer, { maxDimension: 1920 });
-      if (!image) {
-        return res.status(415).json({
-          error: { code: "UNSUPPORTED_MEDIA_TYPE", message: "Usa una imagen JPG, PNG o WebP válida de hasta 16 megapíxeles." },
-        });
-      }
-      data.imageVersion = image.version;
-      data.imageBytes = image.bytes;
+    const image = req.file && await prepareCatalogImage(req.file.buffer, { maxDimension: 1920 });
+    if (req.file && !image) {
+      return res.status(415).json({
+        error: { code: "UNSUPPORTED_MEDIA_TYPE", message: "Usa una imagen JPG, PNG o WebP válida de hasta 16 megapíxeles." },
+      });
     }
     const unknownProduct = () => validateField("productId", "El producto indicado no existe.");
     try {
-      const saved = await db.$transaction(async (tx) => {
-        if (data.productId && !await tx.product.findUnique({ where: { id: data.productId }, select: { id: true } })) {
-          throw unknownProduct();
+      if (data.productId && !await db.product.findUnique({ where: { id: data.productId }, select: { id: true } })) {
+        throw unknownProduct();
+      }
+      if (image) {
+        const id = editing ? req.params.bannerId : randomUUID();
+        if (editing && !await db.homeBanner.findUnique({ where: { id }, select: { id: true } })) {
+          return missingBanner(res);
         }
+        data.storagePath = await storeAdminMedia(mediaStorage, "banner", id, image);
+        data.imageVersion = image.version;
+        data.imageBytes = image.bytes;
+        if (!editing) data.id = id;
+      }
+      const saved = await db.$transaction(async (tx) => {
         const banner = editing
           ? await tx.homeBanner.update({ where: { id: req.params.bannerId }, data, select: bannerSelect })
           : await tx.homeBanner.create({ data, select: bannerSelect });
@@ -153,18 +170,18 @@ function writeBanner(db, editing) {
   };
 }
 
-export function createHomeBannersRouter(db) {
+export function createHomeBannersRouter(db, mediaStorage) {
   const router = Router();
   router.get("/", listBanners(db, true));
-  router.get("/:bannerId/image/:version", getImage(db, true));
+  router.get("/:bannerId/image/:version", getImage(db, true, mediaStorage));
   return router;
 }
 
-export function createAdminHomeBannersRouter(db) {
+export function createAdminHomeBannersRouter(db, mediaStorage) {
   const router = Router();
   router.get("/", listBanners(db, false));
-  router.get("/:bannerId/image/:version", getImage(db, false));
-  router.post("/", readBanner, validateBanner(false), writeBanner(db, false));
-  router.patch("/:bannerId", readBanner, validateBanner(true), writeBanner(db, true));
+  router.get("/:bannerId/image/:version", getImage(db, false, mediaStorage));
+  router.post("/", readBanner, validateBanner(false), writeBanner(db, false, mediaStorage));
+  router.patch("/:bannerId", readBanner, validateBanner(true), writeBanner(db, true, mediaStorage));
   return router;
 }

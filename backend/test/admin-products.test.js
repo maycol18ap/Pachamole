@@ -6,14 +6,15 @@ import { PrismaClient } from "@prisma/client";
 import sharp from "sharp";
 import { assertLocalDatabase, getLocalDatabaseName } from "../prisma/local-database.js";
 import { createApp } from "../src/app.js";
+import { storageFixture } from "./support/media-storage.js";
 import { hashAdminPassword } from "../src/modules/admin/admin-credentials.js";
 
 const origin = "http://localhost:5173";
 const validProduct = { name: "Producto demo", categorySlug: "snacks", priceMinor: 1400, active: true, available: true };
 const emptyPresentation = { description: null, imageAlt: null, imageUrl: null };
 
-async function startApi(t, db) {
-  const server = createApp(undefined, db, { origin }).listen(0, "127.0.0.1");
+async function startApi(t, db, storage = null) {
+  const server = createApp(undefined, db, { origin }, storage).listen(0, "127.0.0.1");
   await once(server, "listening");
   t.after(() => new Promise((resolve) => server.close(resolve)));
   return (path, options) => fetch(`http://127.0.0.1:${server.address().port}/api${path}`, options);
@@ -86,7 +87,8 @@ test("PostgreSQL guarda alta y edición autenticadas y refleja activo y agotado 
   t.after(() => db.$disconnect());
   await assertLocalDatabase(db, name);
 
-  const api = await startApi(t, db);
+  const { storage } = await storageFixture(t);
+  const api = await startApi(t, db, storage);
   const username = `catalogo-${randomUUID()}`;
   const password = randomBytes(24).toString("base64url");
   await db.admin.create({ data: { username, active: true, passwordHash: await hashAdminPassword(password) } });

@@ -428,3 +428,7 @@ En la revisión del pedido, conserva el estado HTTP y los campos de `error.detai
 **Respuesta.** `200 OK` con `rows` y `nextOffset`. Cuenta solo pagos con estado `verified`. Por universidad devuelve, por ejemplo, `{"rows":[{"universityId":"udi","orderCount":1,"foodTotalMinor":2800}],"nextOffset":null}`. Por producto usa `productId`, `quantity` y `foodTotalMinor` calculado desde los subtotales históricos, por ejemplo `{"rows":[{"productId":"8507c03c-a41e-4451-b32a-21821d56b728","quantity":2,"foodTotalMinor":2800}],"nextOffset":null}`.
 
 [Especificación MVP](../product/SPEC_MVP.md) · [Modelo de datos y estados](MODELO_DATOS_ESTADOS.md) · [Línea base de seguridad](../security/BASELINE.md) · [Roadmap](../planning/ROADMAP.md)
+
+## Lectura de fotos y banners durante la transición a Storage
+
+Las rutas, los permisos, el tipo WebP y las cabeceras de caché de las imágenes siguen el contrato de cada endpoint. Cuando existe una referencia Storage verificada y Express está configurado, obtiene el objeto y comprueba su versión. Ante un fallo de lectura sirve el BYTEA de la misma versión desde PostgreSQL. Las subidas y reemplazos desde Administración verifican el WebP en su bucket antes de guardar la nueva versión. Un fallo devuelve `503 MEDIA_STORAGE_UNAVAILABLE` y conserva la ficha anterior. La vista previa administrativa conserva su control de sesión y los banners se almacenan en un bucket privado. [Operación de la copia](../../backend/prisma/README.md#preparar-la-copia-de-fotos-y-banners-a-supabase-storage).

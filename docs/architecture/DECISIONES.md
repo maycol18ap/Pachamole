@@ -22,6 +22,8 @@
 | ADR-018 | Fichas editables y WebP del catálogo en PostgreSQL | Implementado para revisión (2026-12-07) | Una tabla de fotos separa los bytes del listado paginado y permite actualizar la ficha y su imagen en la misma transacción. El catálogo inicial se importa desde Diseño. Express publica una URL versionada para cada WebP y protege la edición con la sesión administrativa existente. |
 | ADR-019 | Publicidad de Inicio administrada en Express | Implementado para revisión (2026-12-08) | Una tabla aditiva vincula cada banner a una ficha del catálogo. Se reutilizan PostgreSQL, la sesión de administración y la conversión de imágenes a WebP. Se evaluó empaquetar los banners con React. Guardarlos en la base permite editar destino, arte, orden y publicación sin recompilar. El precio impreso opcional condiciona la publicación y el catálogo conserva el precio de compra. |
 
+| ADR-020 | Copia verificada de imágenes de catálogo a Supabase Storage | Preparada para revisión (2026-12-09) | Se conserva el BYTEA y se incorpora una ruta versionada tras verificar el SHA-256 de la copia. Administración solo sustituye los bytes y su referencia después de verificar el archivo nuevo. Si la subida falla, se conserva la versión vigente. Las fotos usan `media-publica` y los banners `media-privada` para mantener los controles de publicación de Express. |
+
 ### Estado real del repositorio conocido (último árbol compartido)
 - `frontend/`: plantilla React/Vite con `App.jsx`, CSS, `package.json`.
 - `backend/`: Express inicial con `src/index.js`, `package.json`.

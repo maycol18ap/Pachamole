@@ -6,6 +6,7 @@ import { PrismaClient } from "@prisma/client";
 import sharp from "sharp";
 import { assertLocalDatabase, getLocalDatabaseName } from "../prisma/local-database.js";
 import { createApp } from "../src/app.js";
+import { storageFixture } from "./support/media-storage.js";
 import { hashAdminPassword } from "../src/modules/admin/admin-credentials.js";
 
 const origin = "http://localhost:5173";
@@ -14,8 +15,8 @@ const publicPath = "/api/home-banners";
 const image = (background) =>
   sharp({ create: { width: 40, height: 20, channels: 3, background } }).png().toBuffer();
 
-async function startApi(t, db) {
-  const server = createApp(undefined, db, { origin }).listen(0, "127.0.0.1");
+async function startApi(t, db, storage = null) {
+  const server = createApp(undefined, db, { origin }, storage).listen(0, "127.0.0.1");
   await once(server, "listening");
   t.after(() => new Promise((resolve) => server.close(resolve)));
   return (path, options) => fetch(`http://127.0.0.1:${server.address().port}${path}`, options);
@@ -77,7 +78,8 @@ test("PostgreSQL conserva el producto, el orden y el arte, y oculta anuncios que
   t.after(() => db.$disconnect());
   await assertLocalDatabase(db, name);
   assert.equal(await db.homeBanner.count(), 0, "La base de prueba debe empezar sin anuncios");
-  const api = await startApi(t, db);
+  const { storage } = await storageFixture(t);
+  const api = await startApi(t, db, storage);
 
   const username = `banners-${randomUUID()}`;
   const password = randomBytes(24).toString("base64url");

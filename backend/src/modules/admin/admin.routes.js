@@ -29,7 +29,7 @@ function validateLogin(req, _res, next) {
   return next();
 }
 
-export function createAdminRouter(db, parseJson, { origin, protectedRoutes } = {}) {
+export function createAdminRouter(db, parseJson, { origin, protectedRoutes, mediaStorage } = {}) {
   const allowedOrigin = validateAdminOrigin(origin);
   const router = Router();
   const requireSession = requireAdminSession(db);
@@ -71,8 +71,8 @@ export function createAdminRouter(db, parseJson, { origin, protectedRoutes } = {
     (req, res) => revokeAdminSession(db, req, res, allowedOrigin),
   );
 
-  router.use("/products", requireSession, parseJson, createAdminProductsRouter(db));
-  router.use("/home-banners", requireSession, parseJson, createAdminHomeBannersRouter(db));
+  router.use("/products", requireSession, parseJson, createAdminProductsRouter(db, mediaStorage));
+  router.use("/home-banners", requireSession, parseJson, createAdminHomeBannersRouter(db, mediaStorage));
   if (protectedRoutes) router.use(requireSession, parseJson, protectedRoutes);
   router.use(handleApiNotFound);
   return router;
