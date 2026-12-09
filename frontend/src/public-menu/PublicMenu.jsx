@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { formatPrice } from '../cart.js'
-import { productPhotoUrl } from '../services/products.js'
+import ProductDetail, { Availability, ProductImage } from './ProductDetail.jsx'
 
 const categoryOrder = ['snacks', 'combos', 'refrescos', 'extras']
 
@@ -23,21 +23,6 @@ function menuSections(products, query) {
   const ordered = categoryOrder.map((slug) => categories.get(slug)).filter(Boolean)
   const additional = [...categories.values()].filter(({ slug }) => !categoryOrder.includes(slug))
   return [...ordered, ...additional]
-}
-
-function ProductImage({ product }) {
-  const image = productPhotoUrl(product.imageUrl)
-  const [failedImage, setFailedImage] = useState(null)
-  if (!image || failedImage === image) return <span className="public-no-image">Sin foto</span>
-  return <img src={image} alt={product.imageAlt || product.name} loading="lazy" onError={() => setFailedImage(image)} />
-}
-
-function Availability({ available }) {
-  return (
-    <span className="public-availability" data-available={available}>
-      {available ? 'Disponible' : 'Agotado'}
-    </span>
-  )
 }
 
 function ProductCard({ product, quantity, onInspect, onAdd }) {
@@ -72,73 +57,6 @@ function ProductCard({ product, quantity, onInspect, onAdd }) {
         </button>
       </div>
     </article>
-  )
-}
-
-function ProductDetail({ product, onClose, onAdd }) {
-  const dialog = useRef(null)
-  const [quantity, setQuantity] = useState(1)
-
-  useEffect(() => {
-    dialog.current.showModal()
-  }, [])
-
-  function confirm() {
-    if (!product.available) return
-    onAdd(product, quantity)
-    dialog.current.close()
-  }
-
-  return (
-    <dialog
-      className="public-detail"
-      ref={dialog}
-      aria-labelledby="public-detail-title"
-      onClose={onClose}
-      onClick={(event) => {
-        if (event.currentTarget === event.target) dialog.current.close()
-      }}
-    >
-      <div className="public-detail-inner">
-        <button
-          className="public-detail-close"
-          type="button"
-          aria-label="Cerrar detalle del producto"
-          onClick={() => dialog.current.close()}
-        >×</button>
-        <div className="public-detail-image"><ProductImage product={product} /></div>
-        <div className="public-detail-copy">
-          <div className="public-detail-row">
-            <p>{product.category.name}</p>
-            <Availability available={product.available} />
-          </div>
-          <h2 id="public-detail-title">{product.name}</h2>
-          {product.description && <p>{product.description}</p>}
-          <div className="public-detail-row public-detail-total">
-            <span className="public-price">{formatPrice(product.priceMinor * quantity)}</span>
-            {product.available && (
-              <div className="public-quantity-control">
-                <button
-                  type="button"
-                  aria-label="Disminuir cantidad"
-                  disabled={quantity === 1}
-                  onClick={() => setQuantity((current) => current - 1)}
-                >−</button>
-                <span aria-live="polite">{quantity}</span>
-                <button
-                  type="button"
-                  aria-label="Aumentar cantidad"
-                  onClick={() => setQuantity((current) => current + 1)}
-                >+</button>
-              </div>
-            )}
-          </div>
-          <button className="public-action public-action-add" type="button" disabled={!product.available} onClick={confirm}>
-            {product.available ? 'Añadir al carrito' : 'Agotado'}
-          </button>
-        </div>
-      </div>
-    </dialog>
   )
 }
 

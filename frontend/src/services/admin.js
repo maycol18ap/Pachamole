@@ -63,3 +63,26 @@ export async function saveAdminProduct(product, photo, signal) {
   }
   await request('/products', options, message)
 }
+
+export async function fetchAdminHomeBanners(limit, offset, signal) {
+  const query = new URLSearchParams({ limit, offset })
+  const message = 'No pudimos consultar la publicidad de Inicio.'
+  const response = await request(`/home-banners?${query}`, { signal }, message)
+  return response.json().catch(() => { throw new Error(message) })
+}
+
+export async function saveAdminHomeBanner(bannerId, banner, image, signal) {
+  const path = bannerId ? `/home-banners/${encodeURIComponent(bannerId)}` : '/home-banners'
+  const method = bannerId ? 'PATCH' : 'POST'
+  const message = 'No pudimos guardar el anuncio. Inténtalo de nuevo.'
+  if (image) {
+    const body = new FormData()
+    body.append('banner', JSON.stringify(banner))
+    body.append('image', image)
+    await request(path, { method, body, signal }, message)
+  } else {
+    await request(path, {
+      method, signal, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(banner),
+    }, message)
+  }
+}

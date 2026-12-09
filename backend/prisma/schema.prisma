@@ -97,6 +97,7 @@ model Product {
   imageAlt    String?       @map("image_alt")
   category    Category      @relation(fields: [categoryId], references: [id], onDelete: Restrict)
   photo       ProductPhoto?
+  homeBanners HomeBanner[]
   orderItems  OrderItem[]
 
   @@index([categoryId])
@@ -111,6 +112,23 @@ model ProductPhoto {
   product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)
 
   @@map("product_photos")
+  @@schema("pachamole")
+}
+
+model HomeBanner {
+  id                 String  @id @default(uuid()) @db.Uuid
+  productId          String  @map("product_id") @db.Uuid
+  imageAlt           String  @map("image_alt") @db.VarChar(200)
+  position           Int
+  active             Boolean
+  expectedPriceMinor Int?    @map("expected_price_minor")
+  imageVersion       String  @map("image_version")
+  imageBytes         Bytes   @map("image_bytes")
+  product            Product @relation(fields: [productId], references: [id], onDelete: Restrict)
+
+  @@index([productId])
+  @@index([position, id])
+  @@map("home_banners")
   @@schema("pachamole")
 }
 

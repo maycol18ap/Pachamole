@@ -4,13 +4,13 @@
 
 1. Sigue el [arranque desde un clon nuevo](../README.md#primer-arranque-en-local). Prepara una base PostgreSQL local descartable, aplica la migración y carga los nueve productos con `pnpm --dir backend db:seed`. [Guía de PostgreSQL y del seed](../backend/prisma/README.md).
 2. Desde la raíz, ejecuta `pnpm --dir backend db:check` para comprobar la conexión a PostgreSQL. Inicia `pnpm --dir backend dev` y, en otra terminal, `pnpm --dir frontend dev --strictPort`.
-3. Abre `http://localhost:5173`, el origen permitido por el CORS de Express. Si el puerto está ocupado, libéralo antes de arrancar Vite.
+3. Abre `http://localhost:5173/#/` para entrar a Inicio o `http://localhost:5173/#/menu` para ir directamente al menú. El origen es el permitido por el CORS de Express. Si el puerto está ocupado, libéralo antes de arrancar Vite.
 
 El navegador usa `http://localhost:3000` como URL base de Express. Para cambiarla, copia `frontend/.env.example` a `frontend/.env.local` y ajusta `VITE_API_BASE_URL` sin incluir el sufijo `/api`. Vuelve a iniciar Vite después de cambiarla. Para el build, establece la variable antes de compilar. Las variables `VITE_*` son públicas.
 
 Si el menú muestra «Ocurrió un error interno», consulta `curl -i http://localhost:3000/api/products` con Express iniciado. Un `500 INTERNAL_ERROR` viene del servidor. Comprueba que PostgreSQL esté iniciado, que `backend/.env` tenga una `DATABASE_URL` válida y que la migración se haya aplicado a la base configurada. `/api/health` solo comprueba que Express responde.
 
-## Encabezado y menú público
+## Inicio, encabezado y menú público
 
 `Header.tsx` de la entrega se adapta en [PublicHeader.jsx](src/public-menu/PublicHeader.jsx). `MenuPage.tsx` y `ProductModal.tsx` pasan a tarjetas, secciones y un diálogo nativo en [PublicMenu.jsx](src/public-menu/PublicMenu.jsx). React conecta la búsqueda, el detalle y las cantidades al catálogo y al carrito existentes. Al entrar al menú, React recorre automáticamente las páginas de Express y muestra todas las secciones cuando termina la carga.
 
@@ -20,12 +20,34 @@ Para mantener el catálogo, inicia sesión en `#/admin/pedidos` y abre **Product
 
 ### Edición manual de recursos
 
-- **Fondo.** En el bloque `.public-site:has(> .public-menu)::before` cambia `background-size` para ajustar la escala del SVG, `background-position` para moverlo y `opacity` para graduar su intensidad. El valor de `background-image` apunta al SVG elegido en `src/assets/background/`. [public-menu.css](src/public-menu/public-menu.css)
+- **Fondo.** En el bloque `.public-site:has(> :is(.public-home, .public-menu))::before` cambia `background-size` para ajustar la escala del SVG, `background-position` para moverlo y `opacity` para graduar su intensidad. El valor de `background-image` apunta al SVG elegido en `src/assets/background/`. [public-menu.css](src/public-menu/public-menu.css)
 - **Fuentes.** Los tres bloques `@font-face` al principio del CSS apuntan a Nunito Sans normal y cursiva (200–1000) y Truculenta normal (100–900), instaladas en `src/assets/fonts/`. En `.public-site`, `--public-display` selecciona la familia de títulos y `--public-body` la del texto general. [public-menu.css](src/public-menu/public-menu.css)
 
 El encabezado carga el logo desde `src/assets/logo_pachamole.svg` y el icono del carrito desde `src/assets/icono_carrito.svg`. El enlace del carrito muestra junto al icono el contador de artículos. [PublicHeader.jsx](src/public-menu/PublicHeader.jsx)
 
+### Inicio y pie de página
+
+`HomePage.tsx`, `HeroCarousel.tsx` y `Footer.tsx` de la entrega se adaptan en [public-home/](src/public-home/). Inicio y Menú comparten fondo, fuentes, catálogo y diálogo de producto. Inicio abre en `#/` y también acepta la URL sin hash o el enlace anterior `#/inicio`. Menú abre en `#/menu` y Carrito en `#/carrito`. Entregas y Nosotros se enlazarán cuando se integren sus vistas. Las reseñas de ejemplo y el aviso temporal de exámenes quedan en el prototipo.
+
+El botón «Ver menú» abre el catálogo. El pie reutiliza el logo aprobado y el horario de referencia del MVP (11:00 a 22:00, hora de Bolivia).
+
+### Publicidad de Inicio
+
+1. Después de aplicar la migración de publicidad y generar el cliente Prisma, entra a **Administración → Publicidad de Inicio** (`#/admin/publicidad`).
+2. Abre **Nuevo anuncio**, elige un producto del catálogo, sube un JPG, PNG o WebP de hasta 2 MiB, escribe el texto alternativo e indica la posición. Las posiciones más bajas aparecen primero.
+3. Si el precio está impreso en la imagen, escríbelo en **Precio impreso en bolivianos**. Activa **Habilitar anuncio** y guarda. Si el producto se agota, sale del menú o su precio cambia y ya no coincide con el importe impreso, Express oculta el anuncio.
+4. Abre **Ver Inicio en otra pestaña** y pulsa el banner. Se abre el detalle del producto vinculado con su precio y disponibilidad del catálogo. Para cambiar el arte o el producto de destino, edita el anuncio y guarda.
+
+La pantalla empieza vacía tras aplicar la migración. Las dos imágenes originales están disponibles para subir desde [publicidad-inicio](../design-source/catalogo/publicidad-inicio/). Vincula `hero_slide_2.webp` con **El Originario**. Vincula `hero_slide_1.webp` con **Pacha al Paso** e indica **35** como precio impreso. Con el catálogo oficial a Bs 40, el anuncio del combo queda oculto hasta que el precio coincida o se reemplace el arte y su importe.
+
+Exporta las imágenes en **1440 × 770 px** y deja margen alrededor del texto y el precio, especialmente cerca de las flechas laterales. El carrusel conserva esa proporción en móvil y escritorio. Si el archivo trae otra proporción, el arte queda completo y el espacio restante se rellena con un fondo desenfocado de la misma imagen.
+
+Inicio muestra los anuncios en el orden en que Express devuelve las páginas de publicidad. Al pulsar un anuncio, el diálogo muestra un estado de carga si su ficha aún no ha llegado en el catálogo, con opción de reintentar si falla la consulta.
+
 ## Comprobación manual
+
+- Abre `#/` y `#/menu` directamente y comprueba que muestran Inicio y Menú. Desde Inicio, pulsa «Ver menú», añade un producto y entra a Carrito. Vuelve a Inicio con el encabezado o el logo del pie. Comprueba que siga el contador y que Atrás y Adelante del navegador conserven la cantidad.
+- Con dos anuncios habilitados y productos disponibles, comprueba las flechas del carrusel y que cada imagen abra la ficha asignada. Cambia la posición, la imagen o el producto en Administración, guarda y vuelve a abrir Inicio. Desactiva un anuncio y revisa que desaparezca. Si una imagen falla al cargar, el carrusel la omite y «Ver menú» sigue disponible.
 
 - Con el seed cargado, abre el menú. Después de «Cargando menú…», aparecen los nueve productos agrupados por categoría. El combo Nachos Pacha figura como «Agotado» y su botón está deshabilitado.
 - Detén Express antes de abrir el menú. Debe aparecer un mensaje de error con «Reintentar». Vuelve a iniciar Express y pulsa el botón para recuperar el catálogo.

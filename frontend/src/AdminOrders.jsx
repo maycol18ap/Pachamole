@@ -227,6 +227,7 @@ function OrdersPanel({ onSessionEnd }) {
           <div className="checkout-actions">
             <button type="button" onClick={endSession} disabled={logout?.pending}>Cerrar sesión</button>
             <a href="#/admin/productos">Productos</a>
+            <a href="#/admin/publicidad">Publicidad de Inicio</a>
             {logout?.error && <p role="alert">{logout.error}</p>}
           </div>
           {attentionCount > 0 && <AttentionNotice count={attentionCount} onChange={changeFilters} />}

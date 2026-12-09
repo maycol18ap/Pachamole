@@ -1,25 +1,29 @@
 import cartIcon from '../assets/icono_carrito.svg'
 import logoPachamole from '../assets/logo_pachamole.svg'
+import { CART_HASH, HOME_HASH, MENU_HASH } from '../public-navigation.js'
 
-export default function PublicHeader({ isMenu, isCart, cart, searchQuery, onSearchChange }) {
+export default function PublicHeader({ isHome, isMenu, isCart, cart, searchQuery, onSearchChange, onHomeClick }) {
   let cartCount = 0
   for (const quantity of cart.values()) cartCount += quantity
 
   return (
     <header className="public-header">
       <div className="public-header-inner">
-        <a className="public-brand" href="#/" aria-label="Pachamole Bolivia, volver al menú">
-        <img className="public-brand-logo" src={logoPachamole} alt="" />        
+        <a className="public-brand" href={HOME_HASH} aria-label="Pachamole Bolivia, volver al inicio" onClick={onHomeClick}>
+          <img className="public-brand-logo" src={logoPachamole} alt="" />
         </a>
-        <nav aria-label="Navegación principal">
-          <a className="public-nav-link" href="#/" aria-current={isMenu ? 'page' : undefined}>Menú</a>
+        <nav className="public-nav" aria-label="Navegación principal">
+          <a className="public-nav-link" href={HOME_HASH} aria-current={isHome ? 'page' : undefined} onClick={onHomeClick}>
+            Inicio
+          </a>
+          <a className="public-nav-link" href={MENU_HASH} aria-current={isMenu ? 'page' : undefined}>Menú</a>
         </nav>
         <form
           className="public-search"
           role="search"
           onSubmit={(event) => {
             event.preventDefault()
-            window.location.hash = '#/'
+            window.location.hash = MENU_HASH
           }}
         >
           <input
@@ -35,7 +39,7 @@ export default function PublicHeader({ isMenu, isCart, cart, searchQuery, onSear
         </form>
         <a
           className="public-cart-link"
-          href="#/carrito"
+          href={CART_HASH}
           aria-current={isCart ? 'page' : undefined}
           aria-label={`Carrito (${cartCount} ${cartCount === 1 ? 'artículo' : 'artículos'})`}
         >

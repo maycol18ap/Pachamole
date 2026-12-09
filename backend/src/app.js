@@ -1,6 +1,7 @@
 import express from "express";
 import cors from "cors";
 import healthRouter from "./modules/health/health.routes.js";
+import { createHomeBannersRouter } from "./modules/catalog/home-banners.routes.js";
 import { createProductsRouter } from "./modules/catalog/products.routes.js";
 import { createUniversitiesRouter } from "./modules/catalog/universities.routes.js";
 import { createOrdersRouter } from "./modules/orders/orders.routes.js";
@@ -22,6 +23,7 @@ export function createApp(apiRouter, database = prisma, adminOptions) {
   app.use(parseJson);
   app.use("/api", healthRouter);
   app.use("/api", createProductsRouter(database));
+  app.use("/api/home-banners", createHomeBannersRouter(database));
   app.use("/api", createUniversitiesRouter(database));
   app.use("/api", createOrdersRouter(database));
   app.use("/api", createTrackingRouter(database));

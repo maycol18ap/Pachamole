@@ -29,6 +29,10 @@ function imageFormat(input) {
 }
 
 export async function prepareProductPhoto(input, expectedFormat) {
+  return prepareCatalogImage(input, { expectedFormat, maxDimension: 1280 });
+}
+
+export async function prepareCatalogImage(input, { expectedFormat, maxDimension }) {
   if (input.length > maxProductPhotoBytes) return null;
   const kind = imageFormat(input);
   if (!kind || (expectedFormat && kind !== expectedFormat)) return null;
@@ -36,7 +40,7 @@ export async function prepareProductPhoto(input, expectedFormat) {
     const image = sharp(input, { limitInputPixels: 16_000_000, failOn: "warning" });
     const { pages = 1, format } = await image.metadata();
     if (pages !== 1 || format !== kind) return null;
-    const bytes = await image.rotate().resize(1280, 1280, {
+    const bytes = await image.rotate().resize(maxDimension, maxDimension, {
       fit: "inside",
       withoutEnlargement: true,
     }).webp({ quality: 84 }).toBuffer();

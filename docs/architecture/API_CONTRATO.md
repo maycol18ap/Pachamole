@@ -63,6 +63,12 @@ React recorre las páginas del catálogo al abrir el menú y espera a que termin
 
 Sirve el WebP público de catálogo asociado al UUID y a la versión entregados en `imageUrl`. Una solicitud por la versión vigente devuelve `200 image/webp` con `Cache-Control: public, max-age=3600`. Si falta el archivo o la versión ya cambió, devuelve `404 NOT_FOUND`. Esta ruta publica fotos del catálogo, incluidas las de fichas que pueden estar ocultas del listado. Las imágenes de comprobantes conservan sus rutas privadas.
 
+## GET /api/home-banners
+
+Lista los anuncios de Inicio por `position` ascendente y UUID como desempate. Acepta `limit` de 1 a 100 y `offset` no negativo. Devuelve `{ banners, nextOffset }`. Cada banner incluye `bannerId`, `productId`, `imageAlt`, `imageUrl` y `expectedPriceMinor` (centavos o `null`). Solo aparecen banners habilitados con producto visible y disponible. Si se registró un precio impreso, debe coincidir con el precio actual. Una página puede quedar vacía por ese filtro. El cliente sigue consultando hasta que `nextOffset` sea `null` y resuelve el destino con el catálogo público por UUID.
+
+`GET /api/home-banners/:bannerId/image/:version` entrega WebP para un banner que cumple las mismas condiciones. La versión cambia al reemplazar la imagen. La lista y las imágenes públicas requieren revalidación de caché. La ruta de imagen devuelve 404 para versiones anteriores y anuncios ocultos.
+
 ## GET /api/health
 
 **Implementado y montado.** Acceso público. Entrada sin parámetros ni cuerpo. Respuesta `200 OK` con `status: "ok"`, `service: "pachamole-api"` y `timestamp` en UTC. Mide la disponibilidad HTTP de Express.
@@ -372,6 +378,16 @@ El nombre debe contener texto, admite hasta 100 caracteres y se guarda sin espac
 | `422` | `VALIDATION_ERROR` | El cuerpo incumple el contrato, incluye campos desconocidos o indica una categoría inexistente. |
 
 Para ejecutar la integración, configura `PACHAMOLE_ADMIN_TEST_DATABASE_URL` con una base local descartable y migrada, como `pachamole_test_admin_products`, y ejecuta `pnpm --dir backend exec node --test test/admin-products.test.js`. [Configuración de PostgreSQL local](../../backend/prisma/README.md#autenticación-administrativa).
+
+## GET, POST y PATCH /api/admin/home-banners
+
+Requieren sesión administrativa y usan sus controles de origen y caché. `GET /api/admin/home-banners?limit=20&offset=0` admite la misma paginación y lista también los anuncios desactivados u ocultos. Cada fila añade `position`, `active` y `product` (nombre, precio en centavos, visibilidad y disponibilidad). `imageUrl` apunta a la vista previa autenticada `GET /api/admin/home-banners/:bannerId/image/:version`.
+
+- `POST /api/admin/home-banners` requiere `multipart/form-data` con el objeto JSON en `banner` y una imagen en `image`. Campos requeridos del JSON son `productId` (UUID existente), `imageAlt` (1–200 caracteres), `position` (entero de 1 a 2147483647) y `active` (booleano). `expectedPriceMinor` es opcional y admite `null` o un entero no negativo de hasta 2147483647.
+- `PATCH /api/admin/home-banners/:bannerId` acepta un objeto JSON con los campos que cambian. Usa el mismo multipart para reemplazar la imagen y envía `{}` en `banner` si solo cambia el arte. Desactiva con `{ "active": false }`.
+- Las escrituras devuelven la ficha administrativa con 201 al crear y 200 al editar. Devuelven 404 si falta el anuncio, 413 si la imagen supera 2 MiB, 415 si su contenido no es un JPG, PNG o WebP válido de hasta 16 megapíxeles, y 422 para campos inválidos o producto inexistente. Express convierte la imagen a WebP y guarda el cambio junto con la actividad de la sesión.
+
+El precio impreso sirve para controlar la publicación. El importe de compra lo determina el catálogo.
 
 ## GET /api/slots?date=YYYY-MM-DD
 

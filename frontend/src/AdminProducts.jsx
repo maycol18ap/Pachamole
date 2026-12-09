@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { AdminLogin } from './AdminOrders.jsx'
 import { formatPrice } from './cart.js'
+import { MENU_HASH } from './public-navigation.js'
 import { fetchAdminProducts, logoutAdmin, saveAdminProduct } from './services/admin.js'
 import { productPhotoUrl } from './services/products.js'
 
@@ -174,7 +175,8 @@ function ProductsPanel({ onSessionEnd }) {
     <div className="admin-orders">
       <nav className="checkout-actions" aria-label="Administración">
         <a href="#/admin/pedidos">Pedidos</a>
-        <a href="#/" target="_blank" rel="noopener">Ver menú en otra pestaña</a>
+        <a href="#/admin/publicidad">Publicidad de Inicio</a>
+        <a href={MENU_HASH} target="_blank" rel="noopener">Ver menú en otra pestaña</a>
         <button type="button" onClick={endSession} disabled={logout?.pending}>Cerrar sesión</button>
       </nav>
       {logout?.error && <p role="alert">{logout.error}</p>}

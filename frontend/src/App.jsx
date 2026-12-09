@@ -1,23 +1,28 @@
 import { useEffect, useReducer, useRef, useState } from 'react'
 import AdminOrders from './AdminOrders.jsx'
 import AdminProducts from './AdminProducts.jsx'
+import AdminHomeBanners from './AdminHomeBanners.jsx'
 import Checkout from './Checkout.jsx'
 import OrderReview from './OrderReview.jsx'
 import OrderTracking from './OrderTracking.jsx'
+import HomePage from './public-home/HomePage.jsx'
+import PublicFooter from './public-home/PublicFooter.jsx'
 import PublicHeader from './public-menu/PublicHeader.jsx'
 import PublicMenu from './public-menu/PublicMenu.jsx'
 import { cartReducer, formatPrice, summarizeCart } from './cart.js'
 import { emptyCheckoutDraft } from './checkout.js'
+import { CART_HASH, MENU_HASH, isHomeHash } from './public-navigation.js'
 import { createOrderAttempt } from './services/orders.js'
 import { fetchProducts } from './services/products.js'
 import './App.css'
 import './public-menu/public-menu.css'
+import './public-home/public-home.css'
 
 function EmptyCart() {
   return (
     <div className="cart-summary">
       <p role="status">Tu carrito está vacío.</p>
-      <a href="#/">Volver al menú</a>
+      <a href={MENU_HASH}>Volver al menú</a>
     </div>
   )
 }
@@ -93,20 +98,26 @@ function App() {
   const [registration, setRegistration] = useState(null)
   const orderAttempt = useRef(null)
   const [hash, setHash] = useState(() => window.location.hash)
-  const isCart = hash === '#/carrito'
+  const isHome = isHomeHash(hash)
+  const isCart = hash === CART_HASH
   const isCheckout = hash === '#/checkout'
   const isReview = hash === '#/revisar-pedido'
   const trackingPrefix = '#/pedido/'
   const isTracking = hash === '#/pedido' || hash.startsWith(trackingPrefix)
   const isAdminProducts = hash === '#/admin/productos'
-  const isAdmin = hash === '#/admin/pedidos' || isAdminProducts
-  const isMenu = !isCart && !isCheckout && !isReview && !isTracking && !isAdmin
+  const isAdminHomeBanners = hash === '#/admin/publicidad'
+  const isAdmin = hash === '#/admin/pedidos' || isAdminProducts || isAdminHomeBanners
+  const isMenu = !isHome && !isCart && !isCheckout && !isReview && !isTracking && !isAdmin
   const registrationLocked = registration?.pending || registration?.uncertain
-  const shouldLoadCatalog = isMenu && !registrationLocked
+  const shouldLoadCatalog = (isHome || isMenu) && !registrationLocked
 
   useEffect(() => {
     function updateRoute() {
-      setHash(window.location.hash)
+      const nextHash = window.location.hash
+      setHash(nextHash)
+      if (isHomeHash(nextHash) || nextHash === MENU_HASH || nextHash === CART_HASH) {
+        window.scrollTo(0, 0)
+      }
     }
 
     window.addEventListener('hashchange', updateRoute)
@@ -142,12 +153,20 @@ function App() {
 
   function searchMenu(query) {
     setSearchQuery(query)
-    if (query.trim() && !isMenu) window.location.hash = '#/'
+    if (query.trim() && hash !== MENU_HASH) window.location.hash = MENU_HASH
+  }
+
+  function scrollHome() {
+    if (isHome) window.scrollTo(0, 0)
   }
 
   function updateCart(action) {
     dispatch(action)
     resetReview()
+  }
+
+  function addProduct(product, quantity) {
+    updateCart({ type: quantity === undefined ? 'add' : 'add-many', product, quantity })
   }
 
   function updateCheckoutDraft(name, value) {
@@ -194,6 +213,7 @@ function App() {
     }
   }
 
+  if (isAdminHomeBanners) return <AdminHomeBanners />
   if (isAdminProducts) return <AdminProducts />
   if (isAdmin) return <AdminOrders />
 
@@ -237,17 +257,29 @@ function App() {
     <div className="public-site">
       {!registrationLocked && (
         <PublicHeader
+          isHome={isHome}
           isMenu={isMenu}
           isCart={isCart}
           cart={cart}
           searchQuery={searchQuery}
           onSearchChange={searchMenu}
+          onHomeClick={scrollHome}
         />
       )}
 
-      <main className={isMenu && !registrationLocked ? 'public-menu' : 'catalog'}>
+      <main className={shouldLoadCatalog ? (isHome ? 'public-home' : 'public-menu') : 'catalog'}>
         {orderScreen}
         {!registrationLocked && isCart && <Cart products={products} cart={cart} dispatch={updateCart} />}
+        {shouldLoadCatalog && isHome && (
+          <HomePage
+            products={products}
+            loading={nextOffset !== null && !error}
+            error={error}
+            onRetry={() => setError(null)}
+            onMenuClick={() => searchMenu('')}
+            onAdd={addProduct}
+          />
+        )}
         {!registrationLocked && isMenu && (
           <PublicMenu
             products={products}
@@ -257,14 +289,11 @@ function App() {
             loading={nextOffset !== null && !error}
             error={error}
             onRetry={() => setError(null)}
-            onAdd={(product, quantity) => updateCart({
-              type: quantity === undefined ? 'add' : 'add-many',
-              product,
-              quantity,
-            })}
+            onAdd={addProduct}
           />
         )}
       </main>
+      {!registrationLocked && <PublicFooter onHomeClick={scrollHome} />}
     </div>
   )
 }

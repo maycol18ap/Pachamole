@@ -112,7 +112,7 @@ pnpm --dir frontend dev
 pnpm --dir backend dev
 ```
 
-Vite muestra su URL en la terminal, normalmente `http://localhost:5173`.
+Vite muestra su URL en la terminal, normalmente `http://localhost:5173`. Inicio abre en `#/` y el catálogo en `#/menu`.
 El backend escucha en `http://localhost:3000` cuando `PORT` está ausente.
 Para iniciar Express sin modo watch, ejecuta `pnpm --dir backend start`.
 

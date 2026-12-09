@@ -1,0 +1,227 @@
+.public-hero {
+  position: relative;
+  max-width: 1440px;
+  margin-inline: auto;
+  background: #e7c399 url('../assets/home/wood_texture.webp') repeat center / 360px auto;
+  box-shadow: var(--public-shadow);
+}
+
+.public-hero-banner {
+  position: relative;
+  display: block;
+  isolation: isolate;
+  width: 100%;
+  aspect-ratio: 1440 / 770;
+  overflow: hidden;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+.public-hero-backdrop {
+  position: absolute;
+  z-index: -1;
+  inset: -24px;
+  width: calc(100% + 48px);
+  height: calc(100% + 48px);
+  object-fit: cover;
+  filter: blur(24px) brightness(0.72);
+}
+
+.public-home .public-detail-status {
+  padding: 20px 60px 20px 22px;
+}
+
+.public-hero-banner img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.public-home .public-hero :is(.public-hero-banner, .public-hero-arrow):focus-visible {
+  outline-offset: -3px;
+  outline-color: #fff;
+}
+
+.public-hero-arrow {
+  position: absolute;
+  z-index: 1;
+  top: 50%;
+  left: clamp(8px, 2vw, 24px);
+  display: grid;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  transform: translateY(-50%);
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  color: #fff;
+  background: rgb(0 0 0 / 48%);
+  cursor: pointer;
+}
+
+.public-hero-arrow:hover {
+  background: rgb(0 0 0 / 65%);
+}
+
+.public-hero-next {
+  right: clamp(8px, 2vw, 24px);
+  left: auto;
+}
+
+.public-hero-arrow span {
+  width: 10px;
+  height: 10px;
+  transform: translateX(2px) rotate(45deg);
+  border-bottom: 2px solid currentColor;
+  border-left: 2px solid currentColor;
+}
+
+.public-hero-next span {
+  transform: translateX(-2px) rotate(225deg);
+}
+
+.public-home-cta {
+  padding: 24px 16px 8px;
+}
+
+.public-home a.public-home-action,
+.public-home button.public-home-action {
+  display: inline-flex;
+  box-sizing: border-box;
+  min-height: 44px;
+  align-items: center;
+  justify-content: center;
+  padding: 9px 24px;
+  border-radius: 999px;
+  color: #fff;
+  background: var(--public-red);
+  font-weight: 800;
+  text-decoration: none;
+}
+
+.public-home :is(a, button).public-home-action:hover {
+  background: var(--public-button-hover);
+}
+
+.public-home :is(a, button).public-home-action:active {
+  background: var(--public-green);
+}
+
+.public-home-featured h2 {
+  margin: 0 0 24px;
+  color: inherit;
+  font: 900 clamp(2.2rem, 6vw, 2.6rem)/1.1 var(--public-display);
+}
+
+.public-home-featured .public-product-copy {
+  flex: 1;
+}
+
+.public-home-featured .public-product .public-home-action {
+  margin: 14px 20px 20px;
+}
+
+.public-home-rider {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px 36px;
+  padding: 24px 16px;
+  background: rgb(255 255 255 / 95%);
+  box-shadow: var(--public-shadow);
+}
+
+.public-home-rider img {
+  width: clamp(134px, 23vw, 200px);
+  height: auto;
+}
+
+.public-home-rider a {
+  color: #337332;
+  font-size: clamp(1.5rem, 4vw, 2.25rem);
+  line-height: 1.15;
+  text-decoration: none;
+}
+
+.public-home-rider strong {
+  display: block;
+  font: 900 clamp(1.9rem, 5vw, 3rem)/1.1 var(--public-display);
+}
+
+.public-home-rider span {
+  color: var(--public-red);
+}
+
+.public-home-rider a:hover span {
+  text-decoration: underline;
+}
+
+.public-footer {
+  margin-top: 36px;
+  border-top: 1px solid rgb(255 255 255 / 55%);
+  background: var(--public-bar);
+  backdrop-filter: blur(12px) saturate(185%);
+  box-shadow: 0 -8px 30px rgb(19 52 18 / 6%);
+}
+
+.public-footer-inner {
+  max-width: 840px;
+  margin-inline: auto;
+  padding: 24px 16px 16px;
+}
+
+.public-footer-row,
+.public-footer-social {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+}
+
+.public-footer-row {
+  flex-direction: column;
+  font-size: 0.9rem;
+}
+
+.public-footer-logo {
+  display: block;
+  height: 60px;
+  width: auto;
+}
+
+.public-footer-hours {
+  font: 800 1.25rem/1.25 var(--public-display);
+}
+
+.public-footer-social img {
+  display: block;
+  object-fit: contain;
+}
+
+.public-footer-copyright {
+  margin-top: 20px;
+  padding-top: 12px;
+  border-top: 1px solid rgb(19 52 18 / 15%);
+  font-size: 0.8rem;
+}
+
+@media (min-width: 640px) {
+  .public-home-rider,
+  .public-footer-row {
+    flex-direction: row;
+  }
+
+  .public-home-rider {
+    text-align: left;
+  }
+
+  .public-footer-row {
+    gap: clamp(24px, 6vw, 64px);
+  }
+}
