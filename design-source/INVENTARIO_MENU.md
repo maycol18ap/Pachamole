@@ -98,7 +98,7 @@ Estas rutas se recuperan bajo `public/assets/` del ZIP ajustado. El logo, el fon
 ## Adaptación de Seguimiento en el #66
 
 - [`OrderTracking.jsx`](../frontend/src/OrderTracking.jsx) usa el panel y los controles públicos de Revisar pedido. La cabecera del seguimiento da prioridad al ID público y al total. Dos tarjetas muestran el estado del pedido y el del pago.
-- El enlace privado, la actualización, el comprobante y WhatsApp conservan sus acciones. El QR sigue mostrando el estado pendiente y el comprobante pasa el pago a revisión.
+- El enlace privado, la actualización, el comprobante y WhatsApp conservan sus acciones. Express sirve el QR de monto abierto para pedidos pendientes cuando está configurado. El comprobante pasa el pago a revisión y oculta el QR.
 
 ## Adaptación de rutas desconocidas en el #66
 

@@ -47,6 +47,25 @@
   font-weight: 800;
 }
 
+.public-tracking-qr {
+  display: grid;
+  align-items: center;
+  justify-items: center;
+  gap: 12px 18px;
+}
+
+.public-tracking-qr img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  border-radius: 8px;
+}
+
+.public-tracking-qr .public-price {
+  display: block;
+  margin: 4px 0 8px;
+}
+
 .public-tracking-utilities,
 .public-tracking-receipt {
   display: grid;
@@ -93,5 +112,10 @@
 @media (min-width: 600px) {
   .public-tracking-overview {
     grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .public-tracking-qr {
+    grid-template-columns: minmax(0, 220px) minmax(0, 1fr);
+    justify-items: start;
   }
 }

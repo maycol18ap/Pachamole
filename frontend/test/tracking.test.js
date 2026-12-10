@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { randomBytes } from 'node:crypto'
 import { test } from 'node:test'
-import { fetchTrackedOrder, uploadOrderReceipt } from '../src/services/orders.js'
+import { fetchTrackedOrder, paymentQrUrl, uploadOrderReceipt } from '../src/services/orders.js'
 
 const order = {
   publicId: 'PM-DEMO-001',
@@ -33,6 +33,15 @@ test('distingue el 404 de Express al usar el ID público y rechaza rutas fuera d
   assert.equal(await fetchTrackedOrder(order.publicId), null)
   assert.equal(await fetchTrackedOrder('otro/pedido'), null)
   assert.equal(request.mock.callCount(), 1)
+})
+
+test('conserva la disponibilidad opcional del QR y construye la ruta del pedido', async (context) => {
+  const token = randomBytes(32).toString('base64url')
+  const pendingOrder = { ...order, orderStatus: 'pending', paymentStatus: 'pending', paymentQrAvailable: true }
+  context.mock.method(globalThis, 'fetch', async () => Response.json(pendingOrder))
+
+  assert.deepEqual(await fetchTrackedOrder(token), pendingOrder)
+  assert.ok(paymentQrUrl(token) === `http://localhost:3000/api/orders/track/${token}/payment-qr`)
 })
 
 test('devuelve un error local si falla la conexión o la respuesta no trae el total esperado', async (context) => {

@@ -65,10 +65,10 @@ Usa datos ficticios y el entorno local del primer arranque. En la pestaña Red d
 
 Para comprobar el reintento, simula un fallo de red en el POST. Restablece la conexión y usa «Reintentar registro». Compara el cuerpo y la cabecera `Idempotency-Key` de ambas solicitudes en la pestaña Red. Un fallo conserva el carrito. Ante una respuesta no confirmada, el intento original queda abierto hasta que Express confirme o rechace el registro. El borrador y el intento viven en memoria durante la navegación por hashes y se pierden al recargar la página.
 
-Tras el `201`, se vacía el carrito y se abre `#/pedido/<token>`. El seguimiento muestra el ID público, el total de comida consultado en Express, «Registrado», «Pago pendiente» y «QR de pago pendiente».
+Tras el `201`, se vacía el carrito y se abre `#/pedido/<token>`. El seguimiento muestra el ID público, el total de comida consultado en Express, «Registrado» y «Pago pendiente». Para habilitar el QR de monto abierto en local, coloca la imagen de cobro en `backend/.private/payment-qr/`, define `PAYMENT_QR_FILE` en `backend/.env` y reinicia Express. Al sustituir la imagen, reinicia Express para cargar la nueva versión.
 
 1. Pulsa «Copiar enlace privado». Cierra la sesión de prueba y abre el enlace en una ventana privada. Comprueba que siga mostrando el mismo pedido.
-2. Recarga el seguimiento. En la pestaña Red debe aparecer un solo GET a la API y el pago debe seguir pendiente.
+2. Recarga el seguimiento. En la pestaña Red debe aparecer un GET de seguimiento y, si está disponible, un GET de la imagen del QR. El pago debe seguir pendiente.
 3. Sustituye el token por el ID público. Express debe responder `404` y la página debe mostrar «Pedido no encontrado».
 4. Abre el enlace de nuevo con Express detenido. La consulta debe mostrar un error con «Reintentar». Vuelve a iniciar Express y comprueba que el botón recupere el pedido.
 

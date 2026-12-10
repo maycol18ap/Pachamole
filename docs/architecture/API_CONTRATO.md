@@ -199,7 +199,13 @@ El seguimiento admite 120 consultas por minuto por IP en cada proceso. Al supera
 {"publicId":"PM-DEMO-001","orderStatus":"pending","paymentStatus":"under_review","foodTotalMinor":2800}
 ```
 
-Desde F3-06 (#32), React abre `#/pedido/<token>` con el token del `201`. Al entrar o recargar consulta este GET y muestra el total de comida y los dos estados devueltos por Express. La pantalla permite copiar el enlace privado y muestra «QR de pago pendiente» durante esta fase.
+Desde F3-06 (#32), React abre `#/pedido/<token>` con el token del `201`. Al entrar o recargar consulta este GET y muestra el total de comida y los dos estados devueltos por Express. La pantalla permite copiar el enlace privado. Si el pedido y el pago están en `pending`, el total es mayor que cero y hay una imagen configurada, el GET incluye `paymentQrAvailable: true`.
+
+## GET /api/orders/track/:token/payment-qr
+
+Sirve la imagen del QR de cobro estático de monto abierto al presentar un token válido de un pedido con `orderStatus: pending`, `paymentStatus: pending` y `foodTotalMinor` mayor que cero. Devuelve `200 image/png` con `Cache-Control: no-store`. Si el token es inválido, el pedido ya no admite el pago o la imagen no está disponible, devuelve `404 NOT_FOUND`. La ruta admite 120 consultas por minuto por IP y por proceso.
+
+Define `PAYMENT_QR_FILE` con una ruta privada absoluta o relativa a `backend/`. Express carga al arrancar una imagen JPEG o PNG de una sola página, de hasta 2 MiB y 16 millones de píxeles, y entrega el contenido como PNG. React muestra el total de productos para que el cliente lo ingrese en el banco. El envío se coordina y se paga por separado. La consulta del QR, el pago y la subida del comprobante mantienen la verificación manual en Administración.
 
 ## POST /api/orders/track/:token/receipt
 

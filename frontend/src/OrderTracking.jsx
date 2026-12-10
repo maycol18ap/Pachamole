@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { formatPrice } from './cart.js'
 import { orderLabels, paymentLabels } from './order-status.js'
-import { fetchTrackedOrder, uploadOrderReceipt } from './services/orders.js'
+import { fetchTrackedOrder, paymentQrUrl, uploadOrderReceipt } from './services/orders.js'
 import './public-order-tracking.css'
 
 const maxReceiptSize = 5 * 1024 * 1024
@@ -16,6 +16,32 @@ function receiptFileError(file) {
   if (!supportedType || file.size === 0) return 'Selecciona una imagen JPG o PNG válida.'
   if (file.size > maxReceiptSize) return 'El comprobante supera los 5 MiB.'
   return ''
+}
+
+function PaymentQr({ token, order }) {
+  const [failedOrder, setFailedOrder] = useState(null)
+
+  if (failedOrder === order) return <h2 id="tracking-qr">QR de pago no disponible</h2>
+
+  return (
+    <>
+      <h2 id="tracking-qr">Pagar por QR</h2>
+      <div className="public-tracking-qr">
+        <img
+          src={paymentQrUrl(token)}
+          alt="QR de cobro de Pachamole"
+          width="220"
+          height="220"
+          referrerPolicy="no-referrer"
+          onError={() => setFailedOrder(order)}
+        />
+        <div>
+          <p>Total de productos <strong className="public-price">{formatPrice(order.foodTotalMinor)}</strong></p>
+          <p>Escanea el QR e ingresa este monto en tu app bancaria.</p>
+        </div>
+      </div>
+    </>
+  )
 }
 
 function OrderTracking({ token }) {
@@ -64,6 +90,7 @@ function OrderTracking({ token }) {
   }
 
   const order = result?.order
+  const awaitingPayment = order?.orderStatus === 'pending' && order.paymentStatus === 'pending'
   const acceptsReceipt = order?.orderStatus === 'pending' && ['pending', 'under_review'].includes(order.paymentStatus)
   const fileError = receiptFileError(receiptFile)
   const sendingReceipt = pendingAction === 'receipt'
@@ -181,7 +208,11 @@ function OrderTracking({ token }) {
             </div>
 
             <section className="public-checkout-summary public-tracking-payment" aria-labelledby="tracking-qr">
-              <h2 id="tracking-qr">QR de pago pendiente</h2>
+              {awaitingPayment && order.paymentQrAvailable ? (
+                <PaymentQr token={token} order={order} />
+              ) : (
+                <h2 id="tracking-qr">{awaitingPayment ? 'QR de pago pendiente' : 'Pago por QR'}</h2>
+              )}
               <p className="public-checkout-help">
                 El QR cubre solo los productos. El envío cuesta aprox. Bs 5–10, se coordina y se paga por separado.
               </p>
