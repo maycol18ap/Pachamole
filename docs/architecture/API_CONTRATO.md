@@ -405,12 +405,12 @@ Cada franja cuenta los pedidos persistidos cuyo `requestedFor` cae desde su inic
 
 ### Configuración de franjas
 
-Express lee estas variables al arrancar. Usa los valores predeterminados si están ausentes y rechaza una configuración inválida al iniciar. Todas las instancias deben compartir los mismos valores. El horario diario de 11:00 a 22:00 es la referencia del MVP. Los valores operativos definitivos están pendientes de confirmación.
+Express lee estas variables al arrancar. Usa los valores predeterminados si están ausentes y rechaza una configuración inválida al iniciar. Todas las instancias deben compartir los mismos valores. El horario de referencia es de 11:00 a 19:00 en Bolivia. Con el intervalo predeterminado de 30 minutos, la última franja comienza a las 18:30.
 
 | Variable | Valor inicial | Unidad y regla |
 | --- | --- | --- |
 | `ORDER_OPEN_TIME` | `11:00` | `HH:mm` de Bolivia, inclusive. |
-| `ORDER_CLOSE_TIME` | `22:00` | `HH:mm` de Bolivia, exclusive. Debe ser posterior a la apertura en el mismo día. |
+| `ORDER_CLOSE_TIME` | `19:00` | `HH:mm` de Bolivia, exclusive. Si el valor supera las 19:00, Express aplica las 19:00. El cierre efectivo debe ser posterior a la apertura en el mismo día. |
 | `ORDER_SLOT_INTERVAL_MINUTES` | `30` (provisional) | Minutos enteros entre inicios, de 1 a 1440. |
 | `ORDER_MIN_NOTICE_MINUTES` | `30` (provisional) | Minutos enteros de anticipación, desde 0. |
 | `ORDER_SLOT_CAPACITY` | `5` (provisional) | Pedidos por franja, entero positivo. |

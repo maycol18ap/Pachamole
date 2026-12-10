@@ -13,7 +13,7 @@ export default function PublicFooter({ onHomeClick }) {
           </a>
           <div>
             <p className="public-footer-hours">Horario de atención</p>
-            <p>11:00 a 22:00 · Hora de Bolivia</p>
+            <p>11:00 a 19:00 · Hora de Bolivia</p>
           </div>
           <div className="public-footer-social">
             <a href="https://www.tiktok.com/@pacha_mole" target="_blank" rel="noopener noreferrer" aria-label="Pachamole en TikTok">

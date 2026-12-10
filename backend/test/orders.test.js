@@ -83,21 +83,31 @@ test("la apertura, el cierre y la anticipación usan la hora boliviana con otra 
   const schedule = createOrderSchedule({});
   let now = Date.parse("2026-12-04T14:30:00Z");
   const opens = "2026-12-04T11:00:00-04:00";
-  const db = { order: { findMany: async () => [] } };
+  const db = {
+    order: { findMany: async () => [] },
+    $transaction: (run) => run({ orderIdempotency: { findUnique: async () => null } }),
+  };
   assert.equal(schedule.requireSlot(new Date(opens), now).start, Date.parse(opens));
-  assert.equal(schedule.requireSlot(new Date("2026-12-05T01:30:00Z"), now).end, Date.parse("2026-12-04T22:00:00-04:00"));
-  for (const time of ["10:30:00", "11:12:00", "11:30:00.001", "22:00:00", "23:00:00"]) {
+  assert.equal(schedule.requireSlot(new Date("2026-12-04T22:30:00Z"), now).end, Date.parse("2026-12-04T19:00:00-04:00"));
+  for (const time of ["10:30:00", "11:12:00", "11:30:00.001", "19:00:00", "19:30:00"]) {
     assert.throws(() => schedule.requireSlot(new Date(`2026-12-04T${time}-04:00`), now), ValidationError);
   }
 
-  await withOrders(scheduledApp(db, () => now), async (_post, _track, slots) => {
+  await withOrders(scheduledApp(db, () => now, { ORDER_CLOSE_TIME: "22:00" }), async (post, _track, slots) => {
     const response = await slots("?date=2026-12-04");
     assert.equal(response.status, 200);
     const data = await response.json();
     assert.equal(data.timeZone, "America/La_Paz");
-    assert.equal(data.slots.length, 22);
+    assert.equal(data.slots.length, 16);
     assert.deepEqual(data.slots[0], { requestedFor: opens });
-    assert.deepEqual(data.slots.at(-1), { requestedFor: "2026-12-04T21:30:00-04:00" });
+    assert.deepEqual(data.slots.at(-1), { requestedFor: "2026-12-04T18:30:00-04:00" });
+
+    for (const time of ["19:00", "19:30"]) {
+      const requestedFor = `2026-12-04T${time}:00-04:00`;
+      const rejected = await post({ ...makeOrder(), requestedFor }, randomUUID());
+      assert.equal(rejected.status, 422);
+      assert.equal((await rejected.json()).error.details[0].field, "requestedFor");
+    }
 
     now += 1;
     assert.throws(() => schedule.requireSlot(new Date(opens), now), ValidationError);
@@ -270,7 +280,7 @@ test("el registro guarda el precio real y un solo pedido ante reintentos concurr
     const past = await post({ ...body, requestedFor: "2000-01-01T12:00:00-04:00" }, randomUUID());
     assert.equal(past.status, 422);
     await past.json();
-    const closed = await post({ ...body, requestedFor: body.requestedFor.replace("12:00", "22:00") }, randomUUID());
+    const closed = await post({ ...body, requestedFor: body.requestedFor.replace("12:00", "19:00") }, randomUUID());
     assert.equal(closed.status, 422);
     await closed.json();
     assert.equal(await db.order.count({ where: { items: { some: { productId: product.id } } } }), 1);

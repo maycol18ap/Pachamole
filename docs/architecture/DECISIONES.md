@@ -23,6 +23,7 @@
 | ADR-019 | Publicidad de Inicio administrada en Express | Implementado para revisión (2026-12-08) | Una tabla aditiva vincula cada banner a una ficha del catálogo. Se reutilizan PostgreSQL, la sesión de administración y la conversión de imágenes a WebP. Se evaluó empaquetar los banners con React. Guardarlos en la base permite editar destino, arte, orden y publicación sin recompilar. El precio impreso opcional condiciona la publicación y el catálogo conserva el precio de compra. |
 
 | ADR-020 | Copia verificada de imágenes de catálogo a Supabase Storage | Preparada para revisión (2026-12-09) | Se conserva el BYTEA y se incorpora una ruta versionada tras verificar el SHA-256 de la copia. Administración solo sustituye los bytes y su referencia después de verificar el archivo nuevo. Si la subida falla, se conserva la versión vigente. Las fotos usan `media-publica` y los banners `media-privada` para mantener los controles de publicación de Express. |
+| ADR-021 | Cierre a las 19:00 en Bolivia | Implementado para revisión (#66) | La apertura de referencia sigue a las 11:00. Express limita el cierre a las 19:00 en la consulta y el registro. Se evaluó cambiar solo el valor predeterminado. Limitar también los valores configurados evita ofrecer franjas posteriores cuando una instancia todavía tiene un cierre más tarde. |
 
 ### Estado real del repositorio conocido (último árbol compartido)
 - `frontend/`: plantilla React/Vite con `App.jsx`, CSS, `package.json`.

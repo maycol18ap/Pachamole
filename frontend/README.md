@@ -29,7 +29,7 @@ El encabezado carga el logo desde `src/assets/logo_pachamole.svg` y el icono del
 
 `HomePage.tsx`, `HeroCarousel.tsx` y `Footer.tsx` de la entrega se adaptan en [public-home/](src/public-home/). Inicio y Menú comparten fondo, fuentes, catálogo y diálogo de producto. Inicio abre en `#/` y también acepta la URL sin hash o el enlace anterior `#/inicio`. El encabezado enlaza a `#/menu`, `#/entregas`, `#/nosotros` y `#/carrito`. Las reseñas de ejemplo y el aviso temporal de exámenes quedan en el prototipo.
 
-El botón «Ver menú» abre el catálogo. El pie reutiliza el logo aprobado y el horario de referencia del MVP (11:00 a 22:00, hora de Bolivia).
+El botón «Ver menú» abre el catálogo. El pie reutiliza el logo aprobado y el horario de referencia del MVP (11:00 a 19:00, hora de Bolivia).
 
 ### Publicidad de Inicio
 
@@ -57,7 +57,7 @@ Inicio muestra los anuncios en el orden en que Express devuelve las páginas de 
 - Usa «−» y «+», vuelve al menú y comprueba que la cantidad se conserve. «−» se deshabilita en 1 y «Quitar» en la última línea deja el carrito vacío. Intenta agregar un producto agotado y verifica que el botón esté deshabilitado. Las cantidades se conservan en memoria mientras navegas y se reinician al recargar la página.
 - Abre `#/checkout` con el carrito vacío y usa «Volver al menú». Agrega un producto, abre el carrito y pulsa «Continuar a los datos de entrega». Con el seed local, el selector ofrece UDI, Univalle y UCEBOL.
 - Completa el formulario y vuelve al carrito. Comprueba que conserve la cantidad y que, al regresar al checkout, los campos recuperen el borrador. Las notas son opcionales.
-- Pulsa «Revisar pedido» con la universidad sin elegir y con una fecha pasada. Comprueba el error correspondiente en cada caso. Para una fecha futura con cupo y franjas de 30 minutos, la última opción del selector es 21:30. Con datos válidos, se abre `#/revisar-pedido` con los productos y cantidades, la entrega en hora de Bolivia, el subtotal estimado y el aviso de envío aparte. Usa «Volver a editar» para recuperar el borrador.
+- Pulsa «Revisar pedido» con la universidad sin elegir y con una fecha pasada. Comprueba el error correspondiente en cada caso. Para una fecha futura con cupo y franjas de 30 minutos, la última opción del selector es 18:30. Con datos válidos, se abre `#/revisar-pedido` con los productos y cantidades, la entrega en hora de Bolivia, el subtotal estimado y el aviso de envío aparte. Usa «Volver a editar» para recuperar el borrador.
 
 ### Registro del pedido
 

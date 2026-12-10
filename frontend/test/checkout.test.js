@@ -15,7 +15,7 @@ const draft = {
   deliveryDate: '2026-12-04',
   requestedFor: '2026-12-04T11:00:00-04:00',
 }
-const slots = [draft.requestedFor, '2026-12-04T21:30:00-04:00']
+const slots = [draft.requestedFor, '2026-12-04T18:30:00-04:00']
 
 function validate(changes, items = cart, available = slots) {
   return validateCheckout({ ...draft, ...changes }, universities, available, items, now)

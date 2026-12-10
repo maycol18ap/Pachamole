@@ -3,6 +3,7 @@ import { isCalendarDate } from "../../middleware/validation.js";
 
 export const ORDER_TIME_ZONE = "America/La_Paz";
 const minute = 60_000;
+const latestCloseTime = 19 * 60 * minute;
 const calendarDate = new Intl.DateTimeFormat("en-CA", {
   timeZone: ORDER_TIME_ZONE, year: "numeric", month: "2-digit", day: "2-digit",
 });
@@ -35,7 +36,9 @@ export function occupiedOrders(start, end) {
 
 export function createOrderSchedule(env = process.env) {
   const openTime = readTime(env.ORDER_OPEN_TIME ?? "11:00", "ORDER_OPEN_TIME");
-  const closeTime = readTime(env.ORDER_CLOSE_TIME ?? "22:00", "ORDER_CLOSE_TIME");
+  const closeTime = env.ORDER_CLOSE_TIME == null
+    ? latestCloseTime
+    : Math.min(readTime(env.ORDER_CLOSE_TIME, "ORDER_CLOSE_TIME"), latestCloseTime);
   if (openTime >= closeTime) throw new Error("ORDER_OPEN_TIME debe ser anterior a ORDER_CLOSE_TIME.");
 
   const interval = readInteger(env.ORDER_SLOT_INTERVAL_MINUTES ?? "30", "ORDER_SLOT_INTERVAL_MINUTES", 1, 1440) * minute;

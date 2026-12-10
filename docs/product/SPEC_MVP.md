@@ -32,7 +32,7 @@ No permitir `preparing` sin pago verificado. No crear segundo pedido al adjuntar
 - QR receptor y acceso a banca son datos operativos pendientes; no incluir datos bancarios ficticios como reales.
 
 ## Horario y programación
-- Horario de referencia: **11:00 a 22:00** (zona America/La_Paz).
+- Horario de referencia: **11:00 a 19:00** (zona America/La_Paz). Las franjas deben empezar antes del cierre.
 - Se acepta elección de horario futuro, sujeta a capacidad/tiempo de preparación y disponibilidad. No ofrecer entrega instantánea a minutos del cierre si resulta imposible.
 - Si visita fuera de horario: «Estamos cerrados. Programa tu pedido o contáctanos».
 - Las franjas exactas, capacidad y preparación por producto quedan configurables; no hay reglas confirmadas aún.
