@@ -5,6 +5,8 @@ export class ValidationError extends Error {
   }
 }
 
+export class MediaStorageError extends Error {}
+
 export function handleApiNotFound(_req, res) {
   return res.status(404).json({
     error: { code: "NOT_FOUND", message: "Ruta no encontrada." },
@@ -23,6 +25,10 @@ const parserErrors = new Map([
 export function handleApiError(error, _req, res, next) {
   if (res.headersSent) {
     return next(error);
+  }
+
+  if (error instanceof MediaStorageError) {
+    return res.status(503).json({ error: { code: "MEDIA_STORAGE_UNAVAILABLE", message: error.message } });
   }
 
   if (error instanceof ValidationError) {

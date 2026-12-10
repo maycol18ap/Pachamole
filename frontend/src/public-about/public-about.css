@@ -1,0 +1,63 @@
+.public-about {
+  box-sizing: border-box;
+  width: min(100%, 1024px);
+  margin-inline: auto;
+  padding: clamp(32px, 5vw, 48px) clamp(16px, 3vw, 24px) 48px;
+}
+
+.public-about h1 {
+  margin: 0;
+  color: var(--public-ink);
+  font: 800 clamp(2.25rem, 6vw, 3rem)/1.1 var(--public-display);
+  letter-spacing: normal;
+  text-transform: uppercase;
+}
+
+.public-story-blocks {
+  display: grid;
+  gap: clamp(56px, 9vw, 80px);
+  margin-top: clamp(40px, 8vw, 56px);
+}
+
+.public-story {
+  display: grid;
+  align-items: center;
+  gap: 32px;
+  text-align: left;
+}
+
+.public-story img {
+  display: block;
+  width: 100%;
+  height: clamp(256px, 45vw, 320px);
+  object-fit: contain;
+}
+
+.public-story[data-story='nombre'] img {
+  height: clamp(192px, 35vw, 240px);
+}
+
+.public-story[data-story='entrega'] img {
+  height: clamp(288px, 46vw, 400px);
+  transform: scaleX(-1);
+}
+
+.public-story p {
+  font-size: clamp(16px, 2.9vw, 18.5px);
+  line-height: 1.625;
+}
+
+@media (min-width: 768px) {
+  .public-story {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 48px;
+  }
+
+  .public-story[data-story='entrega'] {
+    align-items: start;
+  }
+
+  .public-story[data-story='entrega'] p {
+    padding-top: 20px;
+  }
+}

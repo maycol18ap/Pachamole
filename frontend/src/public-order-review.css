@@ -1,0 +1,97 @@
+.public-review-section {
+  display: grid;
+  gap: 8px;
+}
+
+.public-review-products {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.public-review-products li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px clamp(8px, 2vw, 14px);
+  padding: 8px clamp(8px, 2vw, 12px);
+  border: 1px solid var(--checkout-line);
+  border-radius: 12px;
+  overflow-wrap: anywhere;
+}
+
+.public-review-photo {
+  width: clamp(54px, 13vw, 80px);
+  height: clamp(48px, 11vw, 64px);
+  overflow: hidden;
+  border-radius: 8px;
+}
+
+.public-review-photo img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.public-review-products h3 {
+  margin: 0;
+  font: 850 clamp(1.2rem, 3vw, 1.45rem)/1.1 var(--public-display);
+  text-transform: uppercase;
+}
+
+.public-review-products p {
+  margin-top: 2px;
+  font-size: 0.85rem;
+}
+
+.public-order-review .public-review-products .public-price {
+  font-size: clamp(1.15rem, 3vw, 1.45rem);
+}
+
+.public-review-delivery,
+.public-order-review .public-checkout-total,
+.public-order-review dd {
+  margin: 0;
+}
+
+.public-review-delivery > div {
+  padding: 7px 10px;
+  border: 1px solid var(--checkout-line);
+  border-radius: 8px;
+  overflow-wrap: anywhere;
+}
+
+.public-review-delivery dt {
+  font-size: 0.85rem;
+  font-weight: 750;
+}
+
+.public-review-delivery dd {
+  margin-top: 2px;
+}
+
+.public-order-review .public-checkout-total {
+  flex-wrap: wrap;
+}
+
+.public-order-review .public-checkout-total dd {
+  font-variant-numeric: tabular-nums;
+}
+
+.public-review-error {
+  display: grid;
+  gap: 4px;
+  padding: 10px 12px;
+  border: 1px solid var(--public-red);
+  border-radius: 8px;
+  background: #fdf4f5;
+  overflow-wrap: anywhere;
+}
+
+.public-review-error ul {
+  margin: 0;
+  padding-inline-start: 20px;
+}

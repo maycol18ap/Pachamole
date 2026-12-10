@@ -4,33 +4,71 @@
 
 1. Sigue el [arranque desde un clon nuevo](../README.md#primer-arranque-en-local). Prepara una base PostgreSQL local descartable, aplica la migración y carga los nueve productos con `pnpm --dir backend db:seed`. [Guía de PostgreSQL y del seed](../backend/prisma/README.md).
 2. Desde la raíz, ejecuta `pnpm --dir backend db:check` para comprobar la conexión a PostgreSQL. Inicia `pnpm --dir backend dev` y, en otra terminal, `pnpm --dir frontend dev --strictPort`.
-3. Abre `http://localhost:5173`, el origen permitido por el CORS de Express. Si el puerto está ocupado, libéralo antes de arrancar Vite.
+3. Abre `http://localhost:5173/#/` para entrar a Inicio o `http://localhost:5173/#/menu` para ir directamente al menú. El origen es el permitido por el CORS de Express. Si el puerto está ocupado, libéralo antes de arrancar Vite.
 
 El navegador usa `http://localhost:3000` como URL base de Express. Para cambiarla, copia `frontend/.env.example` a `frontend/.env.local` y ajusta `VITE_API_BASE_URL` sin incluir el sufijo `/api`. Vuelve a iniciar Vite después de cambiarla. Para el build, establece la variable antes de compilar. Las variables `VITE_*` son públicas.
 
 Si el menú muestra «Ocurrió un error interno», consulta `curl -i http://localhost:3000/api/products` con Express iniciado. Un `500 INTERNAL_ERROR` viene del servidor. Comprueba que PostgreSQL esté iniciado, que `backend/.env` tenga una `DATABASE_URL` válida y que la migración se haya aplicado a la base configurada. `/api/health` solo comprueba que Express responde.
 
+## Inicio, encabezado y menú público
+
+`Header.tsx` de la entrega se adapta en [PublicHeader.jsx](src/public-menu/PublicHeader.jsx). `MenuPage.tsx` y `ProductModal.tsx` pasan a tarjetas, secciones y un diálogo nativo en [PublicMenu.jsx](src/public-menu/PublicMenu.jsx). React conecta la búsqueda, el detalle y las cantidades al catálogo y al carrito existentes. Al entrar al menú, React recorre automáticamente las páginas de Express y muestra todas las secciones cuando termina la carga.
+
+Express entrega la ficha completa por UUID, incluida la descripción, el texto alternativo y la URL de la foto. Los artículos sin imagen muestran «Sin foto». El seed de prueba conserva sus nueve fichas comerciales y el comando de catálogo oficial carga las doce descripciones y fotos de Diseño. [Importación inicial](../backend/prisma/README.md#sincronizar-el-catálogo-oficial-en-postgresql-local)
+
+Para mantener el catálogo, inicia sesión en `#/admin/pedidos` y abre **Productos**. Puedes crear un producto o editar su descripción, foto, precio y disponibilidad. Al guardar, **Ver menú en otra pestaña** abre una consulta nueva a Express con la ficha vigente. Cada archivo JPG, PNG o WebP admite hasta 2 MiB y 16 megapíxeles.
+
+### Edición manual de recursos
+
+- **Fondo.** En el bloque `.public-site:has(> :is(.public-home, .public-menu))::before` cambia `background-size` para ajustar la escala del SVG, `background-position` para moverlo y `opacity` para graduar su intensidad. El valor de `background-image` apunta al SVG elegido en `src/assets/background/`. [public-menu.css](src/public-menu/public-menu.css)
+- **Fuentes.** Los tres bloques `@font-face` al principio del CSS apuntan a Nunito Sans normal y cursiva (200–1000) y Truculenta normal (100–900), instaladas en `src/assets/fonts/`. En `.public-site`, `--public-display` selecciona la familia de títulos y `--public-body` la del texto general. [public-menu.css](src/public-menu/public-menu.css)
+
+El encabezado carga el logo desde `src/assets/logo_pachamole.svg` y el icono del carrito desde `src/assets/icono_carrito.svg`. El enlace del carrito muestra junto al icono el contador de artículos. [PublicHeader.jsx](src/public-menu/PublicHeader.jsx)
+
+### Inicio y pie de página
+
+`HomePage.tsx`, `HeroCarousel.tsx` y `Footer.tsx` de la entrega se adaptan en [public-home/](src/public-home/). Inicio y Menú comparten fondo, fuentes, catálogo y diálogo de producto. Inicio abre en `#/` y también acepta la URL sin hash o el enlace anterior `#/inicio`. El encabezado enlaza a `#/menu`, `#/entregas`, `#/nosotros` y `#/carrito`. Las reseñas de ejemplo y el aviso temporal de exámenes quedan en el prototipo.
+
+El botón «Ver menú» abre el catálogo. El pie reutiliza el logo aprobado y el horario de referencia del MVP (11:00 a 19:00, hora de Bolivia).
+
+### Publicidad de Inicio
+
+1. Después de aplicar la migración de publicidad y generar el cliente Prisma, entra a **Administración → Publicidad de Inicio** (`#/admin/publicidad`).
+2. Abre **Nuevo anuncio**, elige un producto del catálogo, sube un JPG, PNG o WebP de hasta 2 MiB, escribe el texto alternativo e indica la posición. Las posiciones más bajas aparecen primero.
+3. Si el precio está impreso en la imagen, escríbelo en **Precio impreso en bolivianos**. Activa **Habilitar anuncio** y guarda. Si el producto se agota, sale del menú o su precio cambia y ya no coincide con el importe impreso, Express oculta el anuncio.
+4. Abre **Ver Inicio en otra pestaña** y pulsa el banner. Se abre el detalle del producto vinculado con su precio y disponibilidad del catálogo. Para cambiar el arte o el producto de destino, edita el anuncio y guarda.
+
+La pantalla empieza vacía tras aplicar la migración. Las dos imágenes originales están disponibles para subir desde [publicidad-inicio](../design-source/catalogo/publicidad-inicio/). Vincula `hero_slide_2.webp` con **El Originario**. Vincula `hero_slide_1.webp` con **Pacha al Paso** e indica **35** como precio impreso. Con el catálogo oficial a Bs 40, el anuncio del combo queda oculto hasta que el precio coincida o se reemplace el arte y su importe.
+
+Exporta las imágenes en **1440 × 770 px** y deja margen alrededor del texto y el precio, especialmente cerca de las flechas laterales. El carrusel conserva esa proporción en móvil y escritorio. Si el archivo trae otra proporción, el arte queda completo y el espacio restante se rellena con un fondo desenfocado de la misma imagen.
+
+Inicio muestra los anuncios en el orden en que Express devuelve las páginas de publicidad. Al pulsar un anuncio, el diálogo muestra un estado de carga si su ficha aún no ha llegado en el catálogo, con opción de reintentar si falla la consulta.
+
 ## Comprobación manual
 
-- Con el seed cargado, abre el menú. Aparecen seis productos con precios en bolivianos. El combo Nachos Pacha figura como «Agotado» y su botón está deshabilitado. «Cargar más» muestra los tres productos restantes.
+- Abre `#/` y `#/menu` directamente y comprueba que muestran Inicio y Menú. Desde Inicio, pulsa «Ver menú», añade un producto y entra a Carrito. Vuelve a Inicio con el encabezado o el logo del pie. Comprueba que siga el contador y que Atrás y Adelante del navegador conserven la cantidad.
+- Con productos en el carrito, abre `#/ruta-inexistente` en la misma pestaña. Debe aparecer «Error 404». Pulsa «Volver al inicio» y comprueba que el contador conserve la cantidad. El fragmento se resuelve en React.
+- Con dos anuncios habilitados y productos disponibles, comprueba las flechas del carrusel y que cada imagen abra la ficha asignada. Cambia la posición, la imagen o el producto en Administración, guarda y vuelve a abrir Inicio. Desactiva un anuncio y revisa que desaparezca. Si una imagen falla al cargar, el carrusel la omite y «Ver menú» sigue disponible.
+
+- Con el seed cargado, abre el menú. Después de «Cargando menú…», aparecen los nueve productos agrupados por categoría. El combo Nachos Pacha figura como «Agotado» y su botón está deshabilitado.
 - Detén Express antes de abrir el menú. Debe aparecer un mensaje de error con «Reintentar». Vuelve a iniciar Express y pulsa el botón para recuperar el catálogo.
-- Detén Express después de cargar los primeros seis productos. Pulsa «Cargar más» y verifica que los productos visibles sigan en pantalla. Inicia Express y pulsa «Reintentar carga de más productos».
+- Bloquea la segunda página de `GET /api/products` en las herramientas de red antes de abrir el menú. Comprueba que se muestra el error y que las tarjetas esperan a que el catálogo esté completo. Desbloquea la solicitud y pulsa «Reintentar». React retoma la página pendiente y muestra las secciones completas.
 - Con un catálogo de prueba que devuelva El Originario disponible a `priceMinor: 1500`, agrégalo dos veces y abre «Carrito». Debe haber una sola línea con cantidad 2 y Bs 30,00 tanto en la línea como en «Subtotal estimado». El servidor confirmará el subtotal al registrar el pedido.
 - Usa «−» y «+», vuelve al menú y comprueba que la cantidad se conserve. «−» se deshabilita en 1 y «Quitar» en la última línea deja el carrito vacío. Intenta agregar un producto agotado y verifica que el botón esté deshabilitado. Las cantidades se conservan en memoria mientras navegas y se reinician al recargar la página.
 - Abre `#/checkout` con el carrito vacío y usa «Volver al menú». Agrega un producto, abre el carrito y pulsa «Continuar a los datos de entrega». Con el seed local, el selector ofrece UDI, Univalle y UCEBOL.
 - Completa el formulario y vuelve al carrito. Comprueba que conserve la cantidad y que, al regresar al checkout, los campos recuperen el borrador. Las notas son opcionales.
-- Pulsa «Revisar pedido» con la universidad sin elegir, con una fecha pasada y con una fecha futura a las 22:00. Comprueba el error correspondiente en cada caso. Con datos válidos, se abre `#/revisar-pedido` con los productos y cantidades, la entrega en hora de Bolivia, el subtotal estimado y el aviso de envío aparte. Usa «Editar datos de entrega» para volver al borrador.
+- Pulsa «Revisar pedido» con la universidad sin elegir y con una fecha pasada. Comprueba el error correspondiente en cada caso. Para una fecha futura con cupo y franjas de 30 minutos, la última opción del selector es 18:30. Con datos válidos, se abre `#/revisar-pedido` con los productos y cantidades, la entrega en hora de Bolivia, el subtotal estimado y el aviso de envío aparte. Usa «Volver a editar» para recuperar el borrador.
 
 ### Registro del pedido
 
-Usa datos ficticios y el entorno local del primer arranque. En la pestaña Red del navegador, comprueba que abrir la revisión o volver a editar genere cero `POST /api/orders`. Un doble clic en «Registrar pedido» debe generar un solo POST.
+Usa datos ficticios y el entorno local del primer arranque. En la pestaña Red del navegador, comprueba que abrir la revisión o volver a editar genere cero `POST /api/orders`. Un doble clic en «Confirmar pedido» debe generar un solo POST.
 
 Para comprobar el reintento, simula un fallo de red en el POST. Restablece la conexión y usa «Reintentar registro». Compara el cuerpo y la cabecera `Idempotency-Key` de ambas solicitudes en la pestaña Red. Un fallo conserva el carrito. Ante una respuesta no confirmada, el intento original queda abierto hasta que Express confirme o rechace el registro. El borrador y el intento viven en memoria durante la navegación por hashes y se pierden al recargar la página.
 
-Tras el `201`, se vacía el carrito y se abre `#/pedido/<token>`. El seguimiento muestra el ID público, el total de comida consultado en Express, «Registrado», «Pago pendiente» y «QR de pago pendiente».
+Tras el `201`, se vacía el carrito y se abre `#/pedido/<token>`. El seguimiento muestra el ID público, el total de comida consultado en Express, «Registrado» y «Pago pendiente». Para habilitar el QR de monto abierto en local, coloca la imagen de cobro en `backend/.private/payment-qr/`, define `PAYMENT_QR_FILE` en `backend/.env` y reinicia Express. Al sustituir la imagen, reinicia Express para cargar la nueva versión.
 
 1. Pulsa «Copiar enlace privado». Cierra la sesión de prueba y abre el enlace en una ventana privada. Comprueba que siga mostrando el mismo pedido.
-2. Recarga el seguimiento. En la pestaña Red debe aparecer un solo GET a la API y el pago debe seguir pendiente.
+2. Recarga el seguimiento. En la pestaña Red debe aparecer un GET de seguimiento y, si está disponible, un GET de la imagen del QR. El pago debe seguir pendiente.
 3. Sustituye el token por el ID público. Express debe responder `404` y la página debe mostrar «Pedido no encontrado».
 4. Abre el enlace de nuevo con Express detenido. La consulta debe mostrar un error con «Reintentar». Vuelve a iniciar Express y comprueba que el botón recupere el pedido.
 
@@ -38,20 +76,21 @@ Al preparar evidencia de prueba, omite el enlace privado, el token y las captura
 
 ### Actualización del seguimiento y WhatsApp
 
-Define `VITE_WHATSAPP_NUMBER` en `frontend/.env.local` para mostrar «Contactar por WhatsApp» cuando se cargue un pedido. Usa el número público del negocio en formato internacional con código de país (591 para Bolivia), entre 8 y 15 dígitos, sin `+`, ceros iniciales, espacios ni separadores. El ejemplo en `.env.example` viene vacío. Reinicia Vite o recompila después de cambiar el valor.
+«Contactar con cocina» usa `VITE_KITCHEN_WHATSAPP_NUMBER` cuando cocina tiene un número público propio. Si cocina atiende en el número general, deja esa variable vacía y define `VITE_WHATSAPP_NUMBER`. Configura los valores en `frontend/.env.local`. Usa el formato internacional con código de país (591 para Bolivia), entre 8 y 15 dígitos, sin `+`, ceros iniciales, espacios ni separadores. Si el número seleccionado es inválido o falta, Seguimiento oculta el botón. Reinicia Vite o recompila después de cambiar la configuración.
 
 1. Abre un pedido ficticio y cambia un estado desde administración en el entorno local. La pantalla conserva los estados anteriores hasta que pulses «Actualizar estado». En la pestaña Red, comprueba que esa acción hace un solo GET y muestra el cambio de Express. Con red lenta, un doble clic también debe generar un solo GET.
 2. Simula un fallo de conexión durante la actualización. Deben conservarse ambos estados, aparecer el aviso de error y quedar disponible el botón para reintentar. Restablece la conexión y pulsa «Actualizar estado» de nuevo.
 3. Con un comprobante seleccionado y red lenta, inicia una actualización y comprueba que el envío está deshabilitado. Cuando termine, inicia el envío y comprueba que «Actualizar estado» está deshabilitado hasta que concluya la operación.
-4. Con el número configurado, comprueba que `wa.me` se abre solo al pulsar «Contactar por WhatsApp» y que el parámetro `text` contiene únicamente el ID público. Verifica que el clic genera cero POST y que los estados del pedido y del pago se conservan.
-5. Deja `VITE_WHATSAPP_NUMBER` vacío y reinicia Vite. El seguimiento y la actualización siguen disponibles y el enlace de WhatsApp desaparece. Repite con un valor inválido.
+4. En móvil, pulsa «Contactar con cocina» desde Seguimiento. Con ambos números configurados, debe abrir el número propio de cocina. Deja `VITE_KITCHEN_WHATSAPP_NUMBER` vacío y reinicia Vite para probar el número general. El botón «Contactar por WhatsApp» de un pedido activo en `#/admin/pedidos` usa el teléfono de la cola autenticada y añade `591` si tiene ocho dígitos.
+5. Comprueba que cada mensaje aparece como borrador y que su único dato variable es el ID público. El clic abre `wa.me` y conserva la cantidad de pedidos, el pago y la entrega.
+6. Deja ambos números vacíos y reinicia Vite. El seguimiento y la actualización siguen disponibles y el botón de contacto con cocina desaparece. Repite con un número de cocina inválido y un número general válido.
 
 ### Carga del comprobante
 
 Abre el seguimiento de un pedido de prueba registrado con pago pendiente. Usa una imagen ficticia JPG o PNG de hasta 5 MiB y comprueba que el QR indica el pago de productos y el envío se paga por separado.
 
 1. Selecciona un archivo de otro formato o de más de 5 MiB. Aparece un error al seleccionarlo y el botón queda deshabilitado. Si una imagen aparenta ser JPG o PNG pero el contenido es inválido, Express devuelve el error y el formulario conserva el archivo.
-2. Selecciona una imagen válida y pulsa «Enviar comprobante» dos veces seguidas. En la pestaña Red comprueba un solo POST y una respuesta `201`. El total de comida se conserva y aparece «Comprobante recibido. Pago en revisión».
+2. Selecciona una imagen válida y pulsa «Subir comprobante» dos veces seguidas. En la pestaña Red comprueba un solo POST y una respuesta `201`. El total de comida se conserva y aparece «Comprobante recibido. Pago en revisión».
 3. Recarga la página. El GET de seguimiento vuelve a mostrar «Pago en revisión» y el formulario sigue disponible mientras el pedido esté registrado.
 4. Para probar un fallo de red, bloquea el POST después de cargar el seguimiento. Comprueba el aviso de recepción sin confirmar. Restablece la conexión y verifica que no salga otro POST hasta pulsar «Reintentar envío» con el archivo seleccionado.
 5. Con el formulario abierto, cancela el pedido ficticio desde administración o prepara ese cambio en la base local descartable. Intenta subir la imagen. Tras el `409`, debe salir un GET que muestre «Cancelado» y desaparezca el formulario.

@@ -41,10 +41,13 @@ test("el catálogo utiliza los valores por defecto y devuelve un error genérico
   });
   assert.equal(query.take, 51);
   assert.equal(query.skip, 0);
+  assert.deepEqual(query.orderBy, [
+    { category: { slug: "asc" } }, { priceMinor: "asc" }, { name: "asc" }, { id: "asc" },
+  ]);
 });
 
 const databaseUrl = process.env.PACHAMOLE_TEST_DATABASE_URL;
-test("el catálogo consulta PostgreSQL, pagina y expone únicamente los campos públicos", {
+test("el catálogo pagina por categoría y precio en PostgreSQL y devuelve solo los campos públicos", {
   skip: !databaseUrl && "Define PACHAMOLE_TEST_DATABASE_URL con una base local vacía y migrada",
 }, async (t) => {
   const url = new URL(databaseUrl);
@@ -64,7 +67,13 @@ test("el catálogo consulta PostgreSQL, pagina y expone únicamente los campos p
     const combos = await transaction.category.create({ data: { slug: "combos", name: "Combos" } });
     const common = { priceMinor: 1400, active: true, available: true };
     const snack = await transaction.product.create({
-      data: { ...common, categoryId: snacks.id, name: "El Originario" },
+      data: { ...common, categoryId: snacks.id, name: "El Originario", priceMinor: 1500 },
+    });
+    const quesadillas = await transaction.product.create({
+      data: { ...common, categoryId: snacks.id, name: "Quesadillas", priceMinor: 1300 },
+    });
+    const burrito = await transaction.product.create({
+      data: { ...common, categoryId: snacks.id, name: "Burrito Loco", priceMinor: 1300 },
     });
     const combo = await transaction.product.create({
       data: { ...common, categoryId: combos.id, name: "Nachos Pacha", priceMinor: 3500, available: false },
@@ -74,7 +83,8 @@ test("el catálogo consulta PostgreSQL, pagina y expone únicamente los campos p
     });
 
     await withCatalog(transaction, async (get) => {
-      for (const [offset, product, category, nextOffset] of [[0, combo, combos, 1], [1, snack, snacks, null]]) {
+      const expected = [[combo, combos], [burrito, snacks], [quesadillas, snacks], [snack, snacks]];
+      for (const [offset, [product, category]] of expected.entries()) {
         const response = await get(`?limit=1&offset=${offset}`);
         assert.equal(response.status, 200);
         assert.deepEqual(await response.json(), {
@@ -84,11 +94,14 @@ test("el catálogo consulta PostgreSQL, pagina y expone únicamente los campos p
             category: { slug: category.slug, name: category.name },
             priceMinor: product.priceMinor,
             available: product.available,
+            description: null,
+            imageAlt: null,
+            imageUrl: null,
           }],
-          nextOffset,
+          nextOffset: offset + 1 < expected.length ? offset + 1 : null,
         });
       }
-      for (const offset of [2, Number.MAX_SAFE_INTEGER]) {
+      for (const offset of [expected.length, Number.MAX_SAFE_INTEGER]) {
         const empty = await get(`?offset=${offset}`);
         assert.equal(empty.status, 200);
         assert.deepEqual(await empty.json(), { products: [], nextOffset: null });

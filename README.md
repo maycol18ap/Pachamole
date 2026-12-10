@@ -33,7 +33,7 @@ Pachamole es una propuesta de *dark kitchen* de comida de inspiración boliviana
 - El pedido se guarda antes de adjuntar el comprobante o abrir WhatsApp.
 - Pedido registrado, pago verificado y pedido en preparación **son eventos distintos**.
 - El envío se paga por separado al responsable de la entrega; su costo comunicado inicialmente es **referencial: Bs 5–10**, sujeto a coordinación. La cifra final no está garantizada.
-- Horario de referencia: **11:00–22:00**. Fuera de horario se informa que el local está cerrado y se permite solicitar un horario futuro disponible o contactar al negocio.
+- Horario de referencia: **11:00–19:00** en hora de Bolivia. Fuera de horario se informa que el local está cerrado y se permite solicitar un horario futuro disponible o contactar al negocio.
 - No hay botón de cancelación automática para el cliente. Las incidencias, reclamos y eventuales devoluciones se atienden manualmente y conforme a las obligaciones aplicables.
 - Las reseñas y algunas funciones complementarias dependen del tiempo disponible; no deben bloquear el circuito principal.
 
@@ -112,7 +112,7 @@ pnpm --dir frontend dev
 pnpm --dir backend dev
 ```
 
-Vite muestra su URL en la terminal, normalmente `http://localhost:5173`.
+Vite muestra su URL en la terminal, normalmente `http://localhost:5173`. Inicio abre en `#/` y el catálogo en `#/menu`.
 El backend escucha en `http://localhost:3000` cuando `PORT` está ausente.
 Para iniciar Express sin modo watch, ejecuta `pnpm --dir backend start`.
 
