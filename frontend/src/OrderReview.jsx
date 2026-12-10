@@ -1,5 +1,8 @@
 import { useEffect, useState } from 'react'
 import { formatPrice, summarizeCart } from './cart.js'
+import { ProductImage } from './public-menu/ProductDetail.jsx'
+import { CART_HASH } from './public-navigation.js'
+import './public-order-review.css'
 
 const boliviaDateTime = new Intl.DateTimeFormat('es-BO', {
   timeZone: 'America/La_Paz',
@@ -8,14 +11,18 @@ const boliviaDateTime = new Intl.DateTimeFormat('es-BO', {
   hourCycle: 'h23',
 })
 
-function ShippingNotice() {
-  return <p className="checkout-notice">El envío cuesta aprox. Bs 5–10. Se coordina y se paga por separado.</p>
+function ReviewPanel({ children }) {
+  return (
+    <div className="public-checkout-panel public-order-review">
+      <div className="public-checkout-title"><h1>Revisar pedido</h1></div>
+      {children}
+    </div>
+  )
 }
 
 function OrderReview({ products, cart, review, registration, onRegister }) {
   const [now, setNow] = useState(Date.now)
   const { pending, uncertain, message, details } = registration ?? {}
-  const { lines, subtotalMinor } = summarizeCart(products, cart)
 
   useEffect(() => {
     if (!review || pending || uncertain) return
@@ -23,78 +30,106 @@ function OrderReview({ products, cart, review, registration, onRegister }) {
     return () => clearInterval(timer)
   }, [review, pending, uncertain])
 
-  if (cart.size === 0) {
+  const empty = cart.size === 0
+  const validReview = review && (pending || uncertain || Date.parse(review.order.requestedFor) > now)
+  if (empty || !validReview) {
     return (
-      <>
-        <h1>Revisar pedido</h1>
-        <p role="status">Tu carrito está vacío.</p>
-        <a href="#/carrito">Volver al carrito</a>
-      </>
-    )
-  }
-
-  if (!review || (!pending && !uncertain && Date.parse(review.order.requestedFor) <= now)) {
-    return (
-      <>
-        <h1>Revisar pedido</h1>
-        <p role="status">Completa los datos de entrega con una fecha y hora futuras.</p>
-        <a href="#/checkout">Volver a los datos de entrega</a>
-      </>
+      <ReviewPanel>
+        <div className="public-checkout-empty">
+          <p role="status">
+            {empty ? 'Tu carrito está vacío.' : 'Completa los datos de entrega con una fecha y hora futuras.'}
+          </p>
+          <a className="public-action" href={empty ? CART_HASH : '#/checkout'}>
+            {empty ? 'Volver al carrito' : 'Volver a los datos de entrega'}
+          </a>
+        </div>
+      </ReviewPanel>
     )
   }
 
   const { order, universityName } = review
+  const { lines, subtotalMinor } = summarizeCart(products, cart)
+  const action = message ? 'Reintentar registro' : 'Confirmar pedido'
 
   return (
-    <div className="order-review">
-      <h1>Revisar pedido</h1>
-      <section>
-        <h2>Productos</h2>
-        <ul className="product-list">
-          {lines.map(({ product, quantity }) => (
-            <li className="product-card" key={product.productId}>
-              <strong>{product.name}</strong>
-              <p>Cantidad {quantity}</p>
-            </li>
-          ))}
-        </ul>
-      </section>
-      <section>
-        <h2>Datos de entrega</h2>
-        <dl>
-          <dt>Nombre</dt>
-          <dd>{order.customer.name}</dd>
-          <dt>Teléfono</dt>
-          <dd>{order.customer.phone}</dd>
-          <dt>Universidad</dt>
-          <dd>{universityName}</dd>
-          <dt>Referencia de entrega</dt>
-          <dd>{order.deliveryReference}</dd>
-          {order.notes && <><dt>Notas</dt><dd>{order.notes}</dd></>}
-          <dt>Fecha y hora de Bolivia</dt>
-          <dd><time dateTime={order.requestedFor}>{boliviaDateTime.format(new Date(order.requestedFor))}</time></dd>
-        </dl>
-      </section>
-      <dl>
-        <dt>Subtotal estimado de comida</dt>
-        <dd className="product-price">{formatPrice(subtotalMinor)}</dd>
-      </dl>
-      <ShippingNotice />
-      {message && (
-        <div role="alert">
-          <p>{message}</p>
-          {details?.length > 0 && <ul>{details.map((detail, index) => <li key={index}>{detail}</li>)}</ul>}
-          {uncertain && <p>Reintenta para confirmar el resultado de este mismo pedido.</p>}
-        </div>
-      )}
-      {pending && <p role="status">Registrando pedido…</p>}
-      <div className="checkout-actions">
-        {!pending && !uncertain && <a href="#/checkout">Editar datos de entrega</a>}
+    <ReviewPanel>
+      <div className="public-checkout-body">
+        <section className="public-review-section" aria-labelledby="review-products-title">
+          <h2 id="review-products-title">Productos</h2>
+          <ul className="public-review-products">
+            {lines.map(({ product, quantity, subtotalMinor: lineSubtotalMinor }) => (
+              <li key={product.productId}>
+                <div className="public-review-photo"><ProductImage product={product} /></div>
+                <div>
+                  <h3>{product.name}</h3>
+                  <p>Cantidad {quantity}</p>
+                </div>
+                <span className="public-price">{formatPrice(lineSubtotalMinor)}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+
+        <section className="public-review-section" aria-labelledby="review-delivery-title">
+          <h2 id="review-delivery-title">Datos de entrega</h2>
+          <dl className="public-checkout-grid public-review-delivery">
+            <div>
+              <dt>Nombre</dt>
+              <dd>{order.customer.name}</dd>
+            </div>
+            <div>
+              <dt>Teléfono</dt>
+              <dd>{order.customer.phone}</dd>
+            </div>
+            <div>
+              <dt>Universidad</dt>
+              <dd>{universityName}</dd>
+            </div>
+            <div>
+              <dt>Fecha y hora de Bolivia</dt>
+              <dd><time dateTime={order.requestedFor}>{boliviaDateTime.format(new Date(order.requestedFor))}</time></dd>
+            </div>
+            <div>
+              <dt>Referencia de entrega</dt>
+              <dd>{order.deliveryReference}</dd>
+            </div>
+            {order.notes && (
+              <div>
+                <dt>Notas</dt>
+                <dd>{order.notes}</dd>
+              </div>
+            )}
+          </dl>
+        </section>
+
+        <section className="public-checkout-summary" aria-labelledby="review-summary-title">
+          <h2 id="review-summary-title">Resumen</h2>
+          <dl className="public-checkout-total">
+            <dt>Subtotal estimado de comida</dt>
+            <dd>{formatPrice(subtotalMinor)}</dd>
+          </dl>
+          <p className="public-checkout-help">
+            El QR cubre solo los productos. El envío cuesta aprox. Bs 5–10, se coordina por WhatsApp y se paga por separado.
+          </p>
+        </section>
+
+        {message && (
+          <div className="public-review-error" role="alert">
+            <p>{message}</p>
+            {details?.length > 0 && <ul>{details.map((detail, index) => <li key={index}>{detail}</li>)}</ul>}
+            {uncertain && <p>Reintenta para confirmar el resultado de este mismo pedido.</p>}
+          </div>
+        )}
+      </div>
+
+      <div className="public-checkout-actions">
+        <span className="public-visually-hidden" role="status">{pending && 'Confirmando pedido…'}</span>
+        {!pending && !uncertain && <a href="#/checkout">Volver a editar</a>}
         <button type="button" onClick={onRegister} disabled={pending}>
-          {uncertain ? 'Reintentar registro' : 'Registrar pedido'}
+          {pending ? 'Confirmando pedido…' : action}
         </button>
       </div>
-    </div>
+    </ReviewPanel>
   )
 }
 

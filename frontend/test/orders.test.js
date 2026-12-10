@@ -11,7 +11,8 @@ const draft = {
   universityId: 'udi',
   deliveryReference: 'Puerta principal',
   notes: 'Sin picante',
-  requestedFor: '2026-12-04T12:30',
+  deliveryDate: '2026-12-04',
+  requestedFor: '2026-12-04T12:30:00-04:00',
 }
 
 const receipt = {
@@ -25,7 +26,7 @@ const receipt = {
 function prepareOrder() {
   const cart = new Map([[productId, 2]])
   const now = Date.parse('2026-12-04T10:00:00-04:00')
-  const { order } = validateCheckout(draft, universities, cart, now)
+  const { order } = validateCheckout(draft, universities, [draft.requestedFor], cart, now)
   return order
 }
 

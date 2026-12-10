@@ -1,0 +1,97 @@
+.public-tracking :is(dl, dd) {
+  margin: 0;
+}
+
+.public-tracking :is(.public-tracking-overview, .public-tracking-statuses) {
+  display: grid;
+  gap: 8px 14px;
+}
+
+.public-tracking dt {
+  font-size: 0.86rem;
+  font-weight: 750;
+}
+
+.public-tracking-overview {
+  padding: clamp(12px, 3vw, 18px);
+}
+
+.public-tracking-overview dd {
+  margin-top: 3px;
+  font: 850 clamp(1.6rem, 4vw, 2.1rem)/1.1 var(--public-display);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.public-tracking-overview > div:first-child dd {
+  font-size: clamp(1.4rem, 5.6vw, 1.9rem);
+}
+
+.public-tracking-statuses {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.public-tracking-statuses > div {
+  padding: 8px 10px;
+  border: 1px solid var(--checkout-line);
+  border-radius: 8px;
+  overflow-wrap: anywhere;
+}
+
+.public-tracking-statuses > div:last-child {
+  background: rgb(252 235 210 / 36%);
+}
+
+.public-tracking-statuses dd {
+  margin-top: 2px;
+  font-weight: 800;
+}
+
+.public-tracking-utilities,
+.public-tracking-receipt {
+  display: grid;
+  gap: 8px;
+}
+
+.public-site .public-tracking-receipt input[type='file'] {
+  font-size: 0.85rem;
+}
+
+.public-tracking-receipt {
+  padding-top: 10px;
+  border-top: 1px solid var(--checkout-line);
+}
+
+.public-tracking-receipt input::file-selector-button {
+  margin-inline-end: 8px;
+  padding: 4px 8px;
+  border: 1px solid var(--checkout-control);
+  border-radius: 6px;
+  color: var(--public-ink);
+  background: #fff;
+  font: inherit;
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+
+.public-tracking .public-tracking-actions {
+  justify-content: start;
+  padding: 0;
+  border: 0;
+}
+
+.public-site .public-checkout .public-tracking-actions button.public-tracking-copy {
+  border-color: var(--checkout-control);
+  color: var(--public-ink);
+  background: #fff;
+}
+
+.public-site .public-checkout .public-tracking-actions button.public-tracking-copy:hover {
+  background: #f4f6f3;
+}
+
+@media (min-width: 600px) {
+  .public-tracking-overview {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+}

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { formatPrice } from './cart.js'
 import { orderLabels, paymentLabels } from './order-status.js'
 import { fetchTrackedOrder, uploadOrderReceipt } from './services/orders.js'
+import './public-order-tracking.css'
 
 const maxReceiptSize = 5 * 1024 * 1024
 const whatsappNumber = import.meta.env.VITE_WHATSAPP_NUMBER?.trim() ?? ''
@@ -130,86 +131,104 @@ function OrderTracking({ token }) {
   }
 
   return (
-    <div className="order-review">
-      <h1>Seguimiento del pedido</h1>
-      {!result && <p role="status">Consultando pedido…</p>}
-      {result?.error && (
-        <div className="checkout-actions">
-          <p role="alert">{result.error}</p>
-          <button type="button" onClick={retry}>Reintentar</button>
-        </div>
-      )}
-      {order === null && <p role="status">Pedido no encontrado.</p>}
-      {order && (
-        <>
-          <dl>
-            <dt>ID público del pedido</dt>
-            <dd>{order.publicId}</dd>
-            <dt>Total de comida</dt>
-            <dd className="product-price">{formatPrice(order.foodTotalMinor)}</dd>
-            <dt>Estado del pedido</dt>
-            <dd>{orderLabels.get(order.orderStatus) ?? 'Estado no disponible'}</dd>
-            <dt>Estado del pago</dt>
-            <dd>{paymentLabels.get(order.paymentStatus) ?? 'Estado no disponible'}</dd>
-          </dl>
-          <div className="checkout-actions">
-            <button type="button" disabled={pendingAction !== null} onClick={refreshOrder}>
-              Actualizar estado
-            </button>
-            {hasWhatsappNumber && (
-              <a
-                className="catalog-button"
-                href={`https://wa.me/${whatsappNumber}?text=${encodeURIComponent(order.publicId)}`}
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                Contactar por WhatsApp
-              </a>
-            )}
-            {pendingAction === 'refresh' && <span role="status">Actualizando estados…</span>}
+    <div className="public-checkout-panel public-tracking">
+      <div className="public-checkout-title"><h1>Seguimiento del pedido</h1></div>
+      <div className="public-checkout-body">
+        {!result && <p role="status">Consultando pedido…</p>}
+        {result?.error && (
+          <div className="public-checkout-lookup">
+            <p role="alert">{result.error}</p>
+            <button type="button" onClick={retry}>Reintentar</button>
           </div>
-          {refreshError && <p role="alert">{refreshError}</p>}
-          <p className="checkout-notice">QR de pago pendiente</p>
-          <p>El QR cubre solo los productos. El envío cuesta aprox. Bs 5–10, se coordina y se paga por separado.</p>
-          {acceptsReceipt && (
-            <form className="checkout-form" onSubmit={submitReceipt}>
-              <div className="checkout-field">
-                <label htmlFor="order-receipt">Comprobante de pago</label>
-                <input
-                  id="order-receipt"
-                  type="file"
-                  accept=".jpg,.jpeg,.png,image/jpeg,image/png"
-                  disabled={sendingReceipt}
-                  aria-invalid={Boolean(fileError)}
-                  aria-describedby={fileError ? 'order-receipt-help order-receipt-error' : 'order-receipt-help'}
-                  onChange={(event) => {
-                    setReceiptFile(event.target.files[0] ?? null)
-                    setReceiptFeedback(null)
-                  }}
-                />
-                <small id="order-receipt-help">Una imagen JPG o PNG de hasta 5 MiB.</small>
-                {fileError && <p id="order-receipt-error" role="alert">{fileError}</p>}
+        )}
+        {order === null && <p role="status">Pedido no encontrado.</p>}
+        {order && (
+          <>
+            <dl className="public-checkout-summary public-tracking-overview">
+              <div>
+                <dt>ID público del pedido</dt>
+                <dd>{order.publicId}</dd>
               </div>
-              <div className="checkout-actions">
-                <button type="submit" disabled={pendingAction !== null || !receiptFile || Boolean(fileError)}>
-                  {receiptFeedback?.isError ? 'Reintentar envío' : 'Enviar comprobante'}
+              <div>
+                <dt>Total de comida</dt>
+                <dd>{formatPrice(order.foodTotalMinor)}</dd>
+              </div>
+            </dl>
+
+            <dl className="public-tracking-statuses" aria-live="polite">
+              <div>
+                <dt>Estado del pedido</dt>
+                <dd>{orderLabels.get(order.orderStatus) ?? 'Estado no disponible'}</dd>
+              </div>
+              <div>
+                <dt>Estado del pago</dt>
+                <dd>{paymentLabels.get(order.paymentStatus) ?? 'Estado no disponible'}</dd>
+              </div>
+            </dl>
+
+            <div className="public-tracking-utilities">
+              <div className="public-checkout-actions public-tracking-actions">
+                <button type="button" disabled={pendingAction !== null} onClick={refreshOrder}>
+                  Actualizar estado
                 </button>
-                {sendingReceipt && <span role="status">Enviando comprobante…</span>}
+                <button className="public-tracking-copy" type="button" onClick={copyLink}>
+                  Copiar enlace privado
+                </button>
               </div>
-            </form>
-          )}
-        </>
-      )}
-      {receiptFeedback && <p role={receiptFeedback.isError ? 'alert' : 'status'}>{receiptFeedback.message}</p>}
-      {order && (
-        <div>
-          <p>Guarda este enlace privado para consultar tu pedido más adelante.</p>
-          <div className="checkout-actions">
-            <button type="button" onClick={copyLink}>Copiar enlace privado</button>
-            <p role="status">{copyMessage}</p>
-          </div>
-        </div>
-      )}
+              <p className="public-checkout-help" role="status">{copyMessage}</p>
+              {pendingAction === 'refresh' && <p role="status">Actualizando estados…</p>}
+              {refreshError && <p role="alert">{refreshError}</p>}
+            </div>
+
+            <section className="public-checkout-summary public-tracking-payment" aria-labelledby="tracking-qr">
+              <h2 id="tracking-qr">QR de pago pendiente</h2>
+              <p className="public-checkout-help">
+                El QR cubre solo los productos. El envío cuesta aprox. Bs 5–10, se coordina y se paga por separado.
+              </p>
+              {acceptsReceipt && (
+                <form className="public-tracking-receipt" onSubmit={submitReceipt}>
+                  <div className="public-checkout-field">
+                    <label htmlFor="order-receipt">Comprobante de pago</label>
+                    <input
+                      id="order-receipt"
+                      type="file"
+                      accept=".jpg,.jpeg,.png,image/jpeg,image/png"
+                      disabled={sendingReceipt}
+                      aria-invalid={Boolean(fileError)}
+                      aria-describedby={fileError ? 'order-receipt-help order-receipt-error' : 'order-receipt-help'}
+                      onChange={(event) => {
+                        setReceiptFile(event.target.files[0] ?? null)
+                        setReceiptFeedback(null)
+                      }}
+                    />
+                    <small className="public-checkout-help" id="order-receipt-help">Una imagen JPG o PNG de hasta 5 MiB.</small>
+                    {fileError && <p id="order-receipt-error" role="alert">{fileError}</p>}
+                  </div>
+                  <div className="public-checkout-actions public-tracking-actions">
+                    <button type="submit" disabled={pendingAction !== null || !receiptFile || Boolean(fileError)}>
+                      {receiptFeedback?.isError ? 'Reintentar envío' : 'Subir comprobante'}
+                    </button>
+                    {sendingReceipt && <span role="status">Enviando comprobante…</span>}
+                  </div>
+                </form>
+              )}
+              {receiptFeedback && <p role={receiptFeedback.isError ? 'alert' : 'status'}>{receiptFeedback.message}</p>}
+            </section>
+
+            {hasWhatsappNumber && (
+              <div className="public-checkout-actions public-tracking-actions">
+                <a
+                  href={`https://wa.me/${whatsappNumber}?text=${encodeURIComponent(order.publicId)}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  Contactar por WhatsApp
+                </a>
+              </div>
+            )}
+          </>
+        )}
+      </div>
     </div>
   )
 }

@@ -415,11 +415,13 @@ Express lee estas variables al arrancar. Usa los valores predeterminados si est�
 | `ORDER_MIN_NOTICE_MINUTES` | `30` (provisional) | Minutos enteros de anticipación, desde 0. |
 | `ORDER_SLOT_CAPACITY` | `5` (provisional) | Pedidos por franja, entero positivo. |
 
-### Integración pendiente en React
+### Integración en Datos de entrega
 
-`Checkout.jsx` aún acepta cualquier minuto con `datetime-local`. Para el selector, usa una fecha de Bolivia para consultar `/api/slots`, limpia la selección al cambiar de fecha y permite elegir únicamente entre las franjas que devuelve la API. Muestra `slots: []` como falta de horarios disponibles. Guarda y envía el `requestedFor` recibido tal cual. Sustituye el ensamblado de la fecha y las reglas de horario fijas de `checkout.js` por la selección devuelta por el servidor.
+`Checkout.jsx` consulta `/api/slots` para la fecha elegida en hora de Bolivia. Cambiar la fecha limpia el horario del borrador. Una respuesta con `slots: []` indica que ese día no tiene horarios disponibles. Antes de abrir la revisión, el formulario consulta de nuevo la fecha y exige que la franja siga disponible. El borrador conserva el `requestedFor` devuelto por Express y lo entrega a la revisión tal cual.
 
-En la revisión del pedido, conserva el estado HTTP y los campos de `error.details` que recibe `services/orders.js`. Si hay un `422` en `requestedFor`, actualiza la lista y pide elegir una franja. Ante un `409`, vuelve a consultar la fecha y pide reselección si la franja desapareció. Si sigue disponible, muestra el error del registro. Una selección diferente inicia otro intento con otra clave. Un reintento cuyo resultado es incierto conserva tanto la clave como el cuerpo original.
+Al editar los datos desde la revisión, el formulario vuelve a consultar las franjas y señala si el horario guardado perdió su cupo. El registro sigue ocurriendo al pulsar «Confirmar pedido» en la revisión, donde Express confirma el cupo de forma transaccional. El reintento de un resultado incierto conserva la clave de idempotencia y el cuerpo original.
+
+La recuperación automática desde la revisión ante un `422` de `requestedFor` o un `409` de cupo queda pendiente. Una selección diferente inicia otro intento con otra clave.
 
 ## GET /api/admin/analytics
 

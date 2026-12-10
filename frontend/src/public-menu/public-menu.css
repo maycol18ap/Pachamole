@@ -52,14 +52,14 @@
   margin-inline: auto;
 }
 
-.public-site:has(> :is(.public-home, .public-menu)) {
+.public-site:has(> :is(.public-home, .public-menu, .public-deliveries, .public-about, .public-cart, .public-checkout)) {
   position: relative;
   isolation: isolate;
   color-scheme: light;
   background-color: #fff;
 }
 
-.public-site:has(> :is(.public-home, .public-menu))::before {
+.public-site:has(> :is(.public-home, .public-menu, .public-deliveries, .public-about, .public-cart, .public-checkout))::before {
   position: absolute;
   inset: 0;
   z-index: -1;
@@ -72,7 +72,7 @@
   opacity: 0.45;
 }
 
-.public-site :is(.public-header, .public-home, .public-menu, .public-footer) {
+.public-site :is(.public-header, .public-home, .public-menu, .public-deliveries, .public-about, .public-cart, .public-checkout, .public-footer) {
   color-scheme: light;
   color: var(--public-ink);
   font: 1rem/1.45 var(--public-body);
@@ -94,6 +94,7 @@
 
 .public-site :is(
   button:not(.public-search button, .public-categories button, .public-product-image, .public-product-copy button, .public-hero button),
+  a.public-action,
   .catalog-button
 ) {
   color: #fff;
@@ -118,7 +119,8 @@
   }
 }
 
-.public-site :is(.public-header, .public-home, .public-menu, .public-footer) :is(a, button, input):focus-visible,
+.public-site :is(.public-header, .public-home, .public-menu, .public-deliveries, .public-cart, .public-footer) :is(a, button, input):focus-visible,
+.public-site .public-checkout :is(a, button, input, select, textarea):focus-visible,
 .public-site .public-menu-section h2:focus-visible {
   outline: 2px solid var(--public-green);
   outline-offset: 3px;
@@ -567,7 +569,42 @@
   border-radius: 50%;
 }
 
-@media (min-width: 640px) {
+@media (max-width: 559px) {
+  .public-site .public-header-inner {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 8px clamp(4px, 1.5vw, 8px);
+    padding-inline: 10px;
+  }
+
+  .public-site .public-brand-logo {
+    max-width: clamp(74px, 24vw, 110px);
+    height: 60px;
+  }
+
+  .public-site .public-nav {
+    grid-column: 2 / -1;
+    gap: clamp(7px, 2vw, 12px);
+  }
+
+  .public-site .public-nav-link {
+    min-height: 44px;
+    font-size: 1.1rem;
+  }
+
+  .public-site .public-search {
+    grid-column: 1 / 3;
+  }
+
+  .public-site .public-cart-link {
+    padding-inline: 4px;
+  }
+
+  .public-site .public-cart-icon {
+    width: 32px;
+  }
+}
+
+@media (min-width: 800px) {
   .public-site .public-header-inner {
     grid-template-columns: auto 1fr minmax(180px, 320px) auto;
     gap: 24px;
@@ -578,7 +615,9 @@
     grid-column: auto;
     grid-row: auto;
   }
+}
 
+@media (min-width: 640px) {
   .public-site .public-menu {
     padding-inline: 24px;
   }

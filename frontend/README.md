@@ -27,7 +27,7 @@ El encabezado carga el logo desde `src/assets/logo_pachamole.svg` y el icono del
 
 ### Inicio y pie de página
 
-`HomePage.tsx`, `HeroCarousel.tsx` y `Footer.tsx` de la entrega se adaptan en [public-home/](src/public-home/). Inicio y Menú comparten fondo, fuentes, catálogo y diálogo de producto. Inicio abre en `#/` y también acepta la URL sin hash o el enlace anterior `#/inicio`. Menú abre en `#/menu` y Carrito en `#/carrito`. Entregas y Nosotros se enlazarán cuando se integren sus vistas. Las reseñas de ejemplo y el aviso temporal de exámenes quedan en el prototipo.
+`HomePage.tsx`, `HeroCarousel.tsx` y `Footer.tsx` de la entrega se adaptan en [public-home/](src/public-home/). Inicio y Menú comparten fondo, fuentes, catálogo y diálogo de producto. Inicio abre en `#/` y también acepta la URL sin hash o el enlace anterior `#/inicio`. El encabezado enlaza a `#/menu`, `#/entregas`, `#/nosotros` y `#/carrito`. Las reseñas de ejemplo y el aviso temporal de exámenes quedan en el prototipo.
 
 El botón «Ver menú» abre el catálogo. El pie reutiliza el logo aprobado y el horario de referencia del MVP (11:00 a 22:00, hora de Bolivia).
 
@@ -47,6 +47,7 @@ Inicio muestra los anuncios en el orden en que Express devuelve las páginas de 
 ## Comprobación manual
 
 - Abre `#/` y `#/menu` directamente y comprueba que muestran Inicio y Menú. Desde Inicio, pulsa «Ver menú», añade un producto y entra a Carrito. Vuelve a Inicio con el encabezado o el logo del pie. Comprueba que siga el contador y que Atrás y Adelante del navegador conserven la cantidad.
+- Con productos en el carrito, abre `#/ruta-inexistente` en la misma pestaña. Debe aparecer «Error 404». Pulsa «Volver al inicio» y comprueba que el contador conserve la cantidad. El fragmento se resuelve en React.
 - Con dos anuncios habilitados y productos disponibles, comprueba las flechas del carrusel y que cada imagen abra la ficha asignada. Cambia la posición, la imagen o el producto en Administración, guarda y vuelve a abrir Inicio. Desactiva un anuncio y revisa que desaparezca. Si una imagen falla al cargar, el carrusel la omite y «Ver menú» sigue disponible.
 
 - Con el seed cargado, abre el menú. Después de «Cargando menú…», aparecen los nueve productos agrupados por categoría. El combo Nachos Pacha figura como «Agotado» y su botón está deshabilitado.
@@ -56,11 +57,11 @@ Inicio muestra los anuncios en el orden en que Express devuelve las páginas de 
 - Usa «−» y «+», vuelve al menú y comprueba que la cantidad se conserve. «−» se deshabilita en 1 y «Quitar» en la última línea deja el carrito vacío. Intenta agregar un producto agotado y verifica que el botón esté deshabilitado. Las cantidades se conservan en memoria mientras navegas y se reinician al recargar la página.
 - Abre `#/checkout` con el carrito vacío y usa «Volver al menú». Agrega un producto, abre el carrito y pulsa «Continuar a los datos de entrega». Con el seed local, el selector ofrece UDI, Univalle y UCEBOL.
 - Completa el formulario y vuelve al carrito. Comprueba que conserve la cantidad y que, al regresar al checkout, los campos recuperen el borrador. Las notas son opcionales.
-- Pulsa «Revisar pedido» con la universidad sin elegir, con una fecha pasada y con una fecha futura a las 22:00. Comprueba el error correspondiente en cada caso. Con datos válidos, se abre `#/revisar-pedido` con los productos y cantidades, la entrega en hora de Bolivia, el subtotal estimado y el aviso de envío aparte. Usa «Editar datos de entrega» para volver al borrador.
+- Pulsa «Revisar pedido» con la universidad sin elegir y con una fecha pasada. Comprueba el error correspondiente en cada caso. Para una fecha futura con cupo y franjas de 30 minutos, la última opción del selector es 21:30. Con datos válidos, se abre `#/revisar-pedido` con los productos y cantidades, la entrega en hora de Bolivia, el subtotal estimado y el aviso de envío aparte. Usa «Volver a editar» para recuperar el borrador.
 
 ### Registro del pedido
 
-Usa datos ficticios y el entorno local del primer arranque. En la pestaña Red del navegador, comprueba que abrir la revisión o volver a editar genere cero `POST /api/orders`. Un doble clic en «Registrar pedido» debe generar un solo POST.
+Usa datos ficticios y el entorno local del primer arranque. En la pestaña Red del navegador, comprueba que abrir la revisión o volver a editar genere cero `POST /api/orders`. Un doble clic en «Confirmar pedido» debe generar un solo POST.
 
 Para comprobar el reintento, simula un fallo de red en el POST. Restablece la conexión y usa «Reintentar registro». Compara el cuerpo y la cabecera `Idempotency-Key` de ambas solicitudes en la pestaña Red. Un fallo conserva el carrito. Ante una respuesta no confirmada, el intento original queda abierto hasta que Express confirme o rechace el registro. El borrador y el intento viven en memoria durante la navegación por hashes y se pierden al recargar la página.
 
@@ -88,7 +89,7 @@ Define `VITE_WHATSAPP_NUMBER` en `frontend/.env.local` para mostrar «Contactar 
 Abre el seguimiento de un pedido de prueba registrado con pago pendiente. Usa una imagen ficticia JPG o PNG de hasta 5 MiB y comprueba que el QR indica el pago de productos y el envío se paga por separado.
 
 1. Selecciona un archivo de otro formato o de más de 5 MiB. Aparece un error al seleccionarlo y el botón queda deshabilitado. Si una imagen aparenta ser JPG o PNG pero el contenido es inválido, Express devuelve el error y el formulario conserva el archivo.
-2. Selecciona una imagen válida y pulsa «Enviar comprobante» dos veces seguidas. En la pestaña Red comprueba un solo POST y una respuesta `201`. El total de comida se conserva y aparece «Comprobante recibido. Pago en revisión».
+2. Selecciona una imagen válida y pulsa «Subir comprobante» dos veces seguidas. En la pestaña Red comprueba un solo POST y una respuesta `201`. El total de comida se conserva y aparece «Comprobante recibido. Pago en revisión».
 3. Recarga la página. El GET de seguimiento vuelve a mostrar «Pago en revisión» y el formulario sigue disponible mientras el pedido esté registrado.
 4. Para probar un fallo de red, bloquea el POST después de cargar el seguimiento. Comprueba el aviso de recepción sin confirmar. Restablece la conexión y verifica que no salga otro POST hasta pulsar «Reintentar envío» con el archivo seleccionado.
 5. Con el formulario abierto, cancela el pedido ficticio desde administración o prepara ese cambio en la base local descartable. Intenta subir la imagen. Tras el `409`, debe salir un GET que muestre «Cancelado» y desaparezca el formulario.
