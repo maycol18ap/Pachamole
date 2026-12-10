@@ -44,6 +44,14 @@ export async function fetchAdminReceipt(id, receiptId, signal) {
   return response.blob()
 }
 
+export async function updateAdminOrder(id, resource, data, signal) {
+  const message = 'No pudimos confirmar el cambio. Actualiza los pedidos antes de volver a intentarlo.'
+  const response = await request(`/orders/${encodeURIComponent(id)}/${resource}`, {
+    method: 'PATCH', signal, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data),
+  }, message)
+  return response.json().catch(() => { throw new Error(message) })
+}
+
 export async function fetchAdminProducts(limit, offset, signal) {
   const query = new URLSearchParams({ limit, offset })
   const message = 'No pudimos consultar los productos. Inténtalo de nuevo.'

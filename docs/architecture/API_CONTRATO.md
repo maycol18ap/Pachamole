@@ -262,6 +262,10 @@ La respuesta `200 OK` contiene `orders`, `nextOffset` y `attentionCount`. `nextO
 
 El panel en `#/admin/pedidos` envía las solicitudes con `credentials: "include"`. Permite elegir vista, filtrar por ambos estados, paginar y abrir el adjunto más reciente. El aviso global ofrece accesos a reembolsos en historial e incidencias en ambas vistas. Ante un `401` el panel quita los pedidos y la imagen de pantalla y pide iniciar sesión.
 
+Desde el panel, administración coteja el abono en banca e ingresa el importe y la referencia si está disponible. La verificación usa `/payment`. Iniciar preparación y marcar listo son acciones distintas en `/status`. Para un pedido listo, **Coordinar entrega** guarda el método en `/delivery` y mantiene el pedido en **Listo**. **Despachar** se habilita con un método guardado y **Marcar entregado**, cuando el pedido está en camino.
+
+Cada confirmación actualiza la tarjeta con los campos devueltos por Express. Los rechazos muestran el error y conservan la tarjeta previa. **Actualizar pedidos**, cambiar de vista, filtrar o paginar vuelve a aplicar la consulta a los estados vigentes. Los pedidos entregados aparecen en Historial.
+
 ```json
 {
   "orders": [

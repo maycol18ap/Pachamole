@@ -342,7 +342,11 @@ test("cambios de pago y de pedido con Express y PostgreSQL", {
 
   await t.test("avanza un paso a la vez y despacha solo con una entrega persistida", async () => {
     const order = await makeOrder("COCINA-ENTREGA");
-    await json(await changePayment(order, verify()), 200);
+    const tracking = `/orders/track/${order.token}`;
+    await assertStatusConflict(order, { orderStatus: "preparing" });
+    assert.deepEqual(await json(await changePayment(order, verify()), 200), {
+      publicId: order.publicId, orderStatus: "pending", paymentStatus: "verified",
+    });
     const startedAt = Date.now();
     const advance = async (orderStatus, input = {}) => {
       assert.deepEqual(await json(await changeStatus(order, { orderStatus, ...input }, secondAdmin), 200), {
@@ -363,7 +367,15 @@ test("cambios de pago y de pedido con Express y PostgreSQL", {
     const delivery = () => db.delivery.findUnique({ where: { orderId: order.id } });
     assert.equal(await statusOf(order), "ready");
     assert.equal(await delivery(), null);
-    const walking = await db.delivery.create({ data: { orderId: order.id, method: "walking" } });
+    await assertStatusConflict(order, { orderStatus: "on_the_way" });
+    assert.deepEqual(await json(await patch(api, order.id, "delivery", admin.cookie, { method: "walking" }), 200), {
+      publicId: order.publicId, method: "walking", coordinationNotes: null,
+    });
+    const walking = await delivery();
+    assert.equal(walking.method, "walking");
+    assert.deepEqual(await json(await api(tracking), 200), {
+      publicId: order.publicId, orderStatus: "ready", paymentStatus: "verified", foodTotalMinor,
+    });
     await assertStatusConflict(order, { orderStatus: "delivered" });
     assert.equal((await json(await patch(api, order.id, "status", admin.cookie, { orderStatus: "on_the_way" },
       "http://localhost:5174"), 403)).error.code, "ADMIN_ORIGIN_FORBIDDEN");
@@ -371,6 +383,9 @@ test("cambios de pago y de pedido con Express y PostgreSQL", {
     await advance("on_the_way");
     assert.deepEqual(await delivery(), walking);
     await advance("delivered");
+    assert.deepEqual(await json(await api(tracking), 200), {
+      publicId: order.publicId, orderStatus: "delivered", paymentStatus: "verified", foodTotalMinor,
+    });
     assert.equal((await paymentOf(order)).paymentStatus, "verified");
     await assertStatusConflict(order, { orderStatus: "delivered" });
     await assertStatusConflict(order, { orderStatus: "preparing" });

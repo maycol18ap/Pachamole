@@ -2,11 +2,12 @@ import { useEffect, useRef, useState } from 'react'
 import { formatPrice } from './cart.js'
 import { orderLabels, paymentLabels } from './order-status.js'
 import { fetchTrackedOrder, paymentQrUrl, uploadOrderReceipt } from './services/orders.js'
+import { trackingWhatsAppUrl } from './whatsapp.js'
 import './public-order-tracking.css'
 
 const maxReceiptSize = 5 * 1024 * 1024
-const whatsappNumber = import.meta.env.VITE_WHATSAPP_NUMBER?.trim() ?? ''
-const hasWhatsappNumber = /^[1-9][0-9]{7,14}$/.test(whatsappNumber)
+const kitchenWhatsAppNumber = import.meta.env.VITE_KITCHEN_WHATSAPP_NUMBER?.trim()
+  || import.meta.env.VITE_WHATSAPP_NUMBER?.trim()
 
 function receiptFileError(file) {
   if (!file) return ''
@@ -90,6 +91,7 @@ function OrderTracking({ token }) {
   }
 
   const order = result?.order
+  const whatsappUrl = order && trackingWhatsAppUrl(kitchenWhatsAppNumber, order.publicId)
   const awaitingPayment = order?.orderStatus === 'pending' && order.paymentStatus === 'pending'
   const acceptsReceipt = order?.orderStatus === 'pending' && ['pending', 'under_review'].includes(order.paymentStatus)
   const fileError = receiptFileError(receiptFile)
@@ -246,14 +248,14 @@ function OrderTracking({ token }) {
               {receiptFeedback && <p role={receiptFeedback.isError ? 'alert' : 'status'}>{receiptFeedback.message}</p>}
             </section>
 
-            {hasWhatsappNumber && (
+            {whatsappUrl && (
               <div className="public-checkout-actions public-tracking-actions">
                 <a
-                  href={`https://wa.me/${whatsappNumber}?text=${encodeURIComponent(order.publicId)}`}
+                  href={whatsappUrl}
                   target="_blank"
                   rel="noopener noreferrer"
                 >
-                  Contactar por WhatsApp
+                  Contactar con cocina
                 </a>
               </div>
             )}
