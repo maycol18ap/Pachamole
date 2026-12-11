@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { AdminLogin } from './AdminOrders.jsx'
+import AdminConsole from './admin/AdminConsole.jsx'
+import AdminLogin from './admin/AdminLogin.jsx'
 import { formatPrice } from './cart.js'
 import { MENU_HASH } from './public-navigation.js'
 import { fetchAdminProducts, logoutAdmin, saveAdminProduct } from './services/admin.js'
@@ -66,23 +67,25 @@ function ProductEditor({ product, categories, onCancel, onSaved, onSessionEnd })
   }
 
   return (
-    <section aria-labelledby="product-editor-title">
-      <h2 id="product-editor-title" ref={heading} tabIndex={-1}>
-        {product.productId ? `Editar ${product.name}` : 'Nuevo producto'}
-      </h2>
-      <form className="checkout-form" onSubmit={submit}>
-        <div className="checkout-field">
+    <section className="admin-surface admin-editor admin-resource-editor" aria-labelledby="product-editor-title">
+      <header className="admin-surface-heading">
+        <h2 id="product-editor-title" ref={heading} tabIndex={-1}>
+          {product.productId ? `Editar ${product.name}` : 'Nuevo producto'}
+        </h2>
+      </header>
+      <form className="admin-form" onSubmit={submit}>
+        <div className="admin-field">
           <label htmlFor="catalog-name">Nombre</label>
           <input id="catalog-name" name="name" defaultValue={product.name} maxLength={100} required />
         </div>
-        <div className="checkout-field">
+        <div className="admin-field">
           <label htmlFor="catalog-category">Categoría</label>
           <select id="catalog-category" name="categorySlug" defaultValue={product.categorySlug ?? ''} required>
             <option value="">Elige una categoría</option>
             {categories.map(({ slug, name }) => <option key={slug} value={slug}>{name}</option>)}
           </select>
         </div>
-        <div className="checkout-field">
+        <div className="admin-field">
           <label htmlFor="catalog-price">Precio en bolivianos</label>
           <input
             id="catalog-price"
@@ -95,27 +98,27 @@ function ProductEditor({ product, categories, onCancel, onSaved, onSessionEnd })
             required
           />
         </div>
-        <div className="checkout-field">
+        <div className="admin-field">
           <label htmlFor="catalog-description">Descripción</label>
           <textarea id="catalog-description" name="description" defaultValue={product.description ?? ''} maxLength={500} rows={3} />
         </div>
-        {image && <img src={image} alt={product.imageAlt || product.name} width="144" loading="lazy" />}
-        <div className="checkout-field">
+        {image && <img src={image} alt={product.imageAlt || product.name} className="admin-resource-image" loading="lazy" />}
+        <div className="admin-field">
           <label htmlFor="catalog-photo">Foto</label>
           <input id="catalog-photo" name="photo" type="file" accept="image/jpeg,image/png,image/webp" aria-describedby="photo-help" />
           <small id="photo-help">JPG, PNG o WebP de hasta 2 MiB.</small>
         </div>
-        <div className="checkout-field">
+        <div className="admin-field">
           <label htmlFor="catalog-image-alt">Texto alternativo de la foto</label>
           <input id="catalog-image-alt" name="imageAlt" defaultValue={product.imageAlt ?? ''} maxLength={200} />
         </div>
-        <div className="checkout-actions">
+        <div className="admin-console-actions">
           <label><input name="active" type="checkbox" defaultChecked={product.active ?? true} /> Mostrar en el menú</label>
           <label><input name="available" type="checkbox" defaultChecked={product.available ?? true} /> Disponible</label>
         </div>
         {error && <p role="alert">{error}</p>}
-        <div className="checkout-actions">
-          <button type="submit" disabled={pending}>{pending ? 'Guardando…' : 'Guardar producto'}</button>
+        <div className="admin-console-actions">
+          <button type="submit" className="admin-primary" disabled={pending}>{pending ? 'Guardando…' : 'Guardar producto'}</button>
           <button type="button" disabled={pending} onClick={onCancel}>Cancelar edición</button>
         </div>
       </form>
@@ -172,18 +175,12 @@ function ProductsPanel({ onSessionEnd }) {
   }
 
   return (
-    <div className="admin-orders">
-      <nav className="checkout-actions" aria-label="Administración">
-        <a href="#/admin/pedidos">Pedidos</a>
-        <a href="#/admin/publicidad">Publicidad de Inicio</a>
-        <a href={MENU_HASH} target="_blank" rel="noopener">Ver menú en otra pestaña</a>
-        <button type="button" onClick={endSession} disabled={logout?.pending}>Cerrar sesión</button>
-      </nav>
-      {logout?.error && <p role="alert">{logout.error}</p>}
-      {notice && <p role="status">{notice}</p>}
-      {!current && <p role="status">Consultando productos…</p>}
+    <AdminConsole section="products" logout={logout} onLogout={endSession}
+      actions={<a className="admin-button" href={MENU_HASH} target="_blank" rel="noopener">Ver menú en otra pestaña</a>}>
+      {notice && <p className="admin-resource-message" role="status">{notice}</p>}
+      {!current && <p className="admin-resource-message" role="status">Consultando productos…</p>}
       {current?.error && (
-        <div className="checkout-actions">
+        <div className="admin-resource-message">
           <p role="alert">{current.error}</p>
           <button type="button" onClick={() => setQuery({ ...query })}>Reintentar</button>
         </div>
@@ -200,26 +197,33 @@ function ProductsPanel({ onSessionEnd }) {
               onSessionEnd={onSessionEnd}
             />
           ) : (
-            <div className="checkout-actions">
-              <button type="button" disabled={!page.categories.length} onClick={() => setEditor({})}>Nuevo producto</button>
+            <div className="admin-console-actions admin-resource-toolbar">
+              <button type="button" className="admin-primary" disabled={!page.categories.length} onClick={() => setEditor({})}>Nuevo producto</button>
               {!page.categories.length && <p>Carga el catálogo inicial para habilitar las categorías.</p>}
             </div>
           )}
-          {!page.products.length && <p role="status">Todavía no hay productos.</p>}
-          <ul className="product-list">
-            {page.products.map((product) => (
-              <li className="product-card" key={product.productId}>
-                <h2>{product.name}</h2>
-                <p>{formatPrice(product.priceMinor)}</p>
-                <p>{product.active ? (product.available ? 'Disponible' : 'Agotado') : 'Oculto del menú'}</p>
-                <button type="button" disabled={Boolean(editor)} onClick={() => setEditor(product)}>
-                  Editar {product.name}
-                </button>
-              </li>
-            ))}
-          </ul>
+          {page.products.length === 0 ? (
+            <p className="admin-resource-message" role="status">Todavía no hay productos.</p>
+          ) : (
+            <ul className="admin-resource-list" role="list">
+              {page.products.map((product) => (
+                <li className="admin-resource-row" key={product.productId}>
+                  <div className="admin-resource-data">
+                    <h2>{product.name}</h2>
+                    <strong className="admin-resource-price">{formatPrice(product.priceMinor)}</strong>
+                    <span className="admin-badge" data-tone={product.active ? (product.available ? 'success' : 'warning') : undefined}>
+                      {product.active ? (product.available ? 'Disponible' : 'Agotado') : 'Oculto del menú'}
+                    </span>
+                  </div>
+                  <button type="button" disabled={Boolean(editor)} onClick={() => setEditor(product)}>
+                    Editar {product.name}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
           {(query.offset > 0 || page.nextOffset !== null) && (
-            <nav className="checkout-actions" aria-label="Paginación de productos">
+            <nav className="admin-pagination" aria-label="Paginación de productos">
               <button type="button" disabled={Boolean(editor) || query.offset === 0}
                 onClick={() => setQuery({ offset: query.offset - pageSize })}>Anterior</button>
               <span>Página {query.offset / pageSize + 1}</span>
@@ -229,7 +233,7 @@ function ProductsPanel({ onSessionEnd }) {
           )}
         </>
       )}
-    </div>
+    </AdminConsole>
   )
 }
 
@@ -237,11 +241,9 @@ export default function AdminProducts() {
   const [loginNotice, setLoginNotice] = useState(null)
   const onSessionEnd = useCallback(() => setLoginNotice(loginRequired), [])
 
-  return (
-    <main className="catalog">
-      <h1>Administración de productos</h1>
-      {loginNotice ? <AdminLogin notice={loginNotice} onLogin={() => setLoginNotice(null)} />
-        : <ProductsPanel onSessionEnd={onSessionEnd} />}
-    </main>
-  )
+  if (loginNotice) {
+    return <AdminLogin title="Administración de productos" notice={loginNotice} onLogin={() => setLoginNotice(null)} />
+  }
+
+  return <ProductsPanel onSessionEnd={onSessionEnd} />
 }

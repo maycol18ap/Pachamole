@@ -1,14 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import AdminConsole from './admin/AdminConsole.jsx'
+import AdminLogin from './admin/AdminLogin.jsx'
+import OrderQueueView from './admin-orders/OrderQueueView.jsx'
+import { deliveryTime, universityLabels } from './admin-orders/order-display.js'
 import { formatPrice } from './cart.js'
 import { orderLabels, paymentLabels } from './order-status.js'
-import { fetchAdminOrders, fetchAdminReceipt, loginAdmin, logoutAdmin, updateAdminOrder } from './services/admin.js'
+import { fetchAdminOrders, fetchAdminReceipt, logoutAdmin, updateAdminOrder } from './services/admin.js'
 import { adminWhatsAppUrl } from './whatsapp.js'
 
 const initialQuery = { view: 'active', orderStatus: '', paymentStatus: '', limit: 20, offset: 0 }
 const loginRequired = 'Inicia sesión para consultar los pedidos.'
-const deliveryTime = new Intl.DateTimeFormat('es-BO', {
-  dateStyle: 'medium', timeStyle: 'short', timeZone: 'America/La_Paz',
-})
 const deliveryLabels = new Map([['walking', 'A pie'], ['external', 'Mototaxi externo']])
 const nextOrderStep = {
   pending: ['preparing', 'Iniciar preparación'],
@@ -16,85 +17,16 @@ const nextOrderStep = {
   preparing: ['ready', 'Marcar listo'],
   on_the_way: ['delivered', 'Marcar entregado'],
 }
-const attentionPayments = new Set(['issue', 'refund_pending'])
-
-export function AdminLogin({ notice, onLogin }) {
-  const request = useRef(null)
-  const [pending, setPending] = useState(false)
-  const [error, setError] = useState(null)
-
-  useEffect(() => () => request.current?.abort(), [])
-
-  async function submit(event) {
-    event.preventDefault()
-    if (request.current) return
-    const form = event.currentTarget
-    const fields = new FormData(form)
-    const controller = new AbortController()
-    request.current = controller
-    setPending(true)
-    setError(null)
-    try {
-      await loginAdmin(fields.get('username'), fields.get('password'), controller.signal)
-      if (!controller.signal.aborted) onLogin()
-    } catch (cause) {
-      if (!controller.signal.aborted) setError(cause.message)
-    } finally {
-      request.current = null
-      if (!controller.signal.aborted) {
-        form.elements.password.value = ''
-        setPending(false)
-      }
-    }
-  }
-
-  return (
-    <form className="checkout-form" onSubmit={submit}>
-      <p role="status">{notice}</p>
-      <div className="checkout-field">
-        <label htmlFor="admin-username">Usuario</label>
-        <input id="admin-username" name="username" autoComplete="username" required />
-      </div>
-      <div className="checkout-field">
-        <label htmlFor="admin-password">Contraseña</label>
-        <input id="admin-password" name="password" type="password" autoComplete="current-password" required />
-      </div>
-      {error && <p role="alert">{error}</p>}
-      <div className="checkout-actions">
-        <button type="submit" disabled={pending}>{pending ? 'Iniciando sesión…' : 'Iniciar sesión'}</button>
-      </div>
-    </form>
-  )
-}
 
 function StatusFilter({ name, title, labels, value, onChange, disabled }) {
   return (
-    <div className="checkout-field">
+    <div className="admin-field">
       <label htmlFor={name}>{title}</label>
       <select id={name} value={value} disabled={disabled} onChange={(event) => onChange({ [name]: event.target.value })}>
         <option value="">Todos</option>
         {[...labels].map(([status, label]) => <option key={status} value={status}>{label}</option>)}
       </select>
     </div>
-  )
-}
-
-function AttentionNotice({ count, onChange, disabled }) {
-  return (
-    <aside className="checkout-notice">
-      <p role="status">{count === 1 ? '1 pedido requiere atención' : `${count} pedidos requieren atención`}</p>
-      <div className="checkout-actions">
-        <button type="button" disabled={disabled} onClick={() => onChange({ view: 'history', orderStatus: '', paymentStatus: 'refund_pending' })}>
-          Reembolsos en historial
-        </button>
-        <button type="button" disabled={disabled} onClick={() => onChange({ view: 'active', orderStatus: '', paymentStatus: 'issue' })}>
-          Incidencias en activos
-        </button>
-        <button type="button" disabled={disabled} onClick={() => onChange({ view: 'history', orderStatus: '', paymentStatus: 'issue' })}>
-          Incidencias en historial
-        </button>
-      </div>
-    </aside>
   )
 }
 
@@ -138,30 +70,34 @@ function ReceiptPreview({ order, onClose, onSessionEnd }) {
   }
 
   return (
-    <dialog className="admin-receipt" ref={dialog} aria-labelledby="receipt-title" onCancel={(event) => {
+    <dialog className="admin-dialog admin-receipt" ref={dialog} aria-labelledby="receipt-title" onCancel={(event) => {
       event.preventDefault()
       close()
     }}>
-      <h2 id="receipt-title">Comprobante de {order.publicId}</h2>
-      {!result && <p role="status">Abriendo comprobante…</p>}
-      {result?.error && (
-        <>
-          <p role="alert">{result.error}</p>
-          <button type="button" onClick={() => {
-            closeButton.current.focus()
-            setResult(null)
-            setAttempt((current) => current + 1)
-          }}>Reintentar comprobante</button>
-        </>
-      )}
-      {result?.url && (
-        <img
-          src={result.url}
-          alt={`Comprobante de pago de ${order.publicId}`}
-          onError={() => setResult({ error: 'No pudimos mostrar la imagen del comprobante.' })}
-        />
-      )}
-      <button ref={closeButton} type="button" onClick={close}>Cerrar comprobante</button>
+      <header className="admin-surface-heading">
+        <h2 id="receipt-title">Comprobante de {order.publicId}</h2>
+        <button ref={closeButton} type="button" autoFocus onClick={close}>Cerrar comprobante</button>
+      </header>
+      <div className="admin-surface-content">
+        {!result && <p role="status">Abriendo comprobante…</p>}
+        {result?.error && (
+          <>
+            <p role="alert">{result.error}</p>
+            <button type="button" onClick={() => {
+              closeButton.current.focus()
+              setResult(null)
+              setAttempt((current) => current + 1)
+            }}>Reintentar comprobante</button>
+          </>
+        )}
+        {result?.url && (
+          <img
+            src={result.url}
+            alt={`Comprobante de pago de ${order.publicId}`}
+            onError={() => setResult({ error: 'No pudimos mostrar la imagen del comprobante.' })}
+          />
+        )}
+      </div>
     </dialog>
   )
 }
@@ -179,20 +115,20 @@ function PaymentVerification({ disabled, pending, onChange }) {
   }
 
   return (
-    <form className="checkout-form" onSubmit={submit}>
-      <label className="checkout-field">
+    <form className="admin-form" onSubmit={submit}>
+      <label className="admin-field">
         Importe acreditado en bolivianos
         <input name="creditedAmount" type="number" min="0" max="21474836.47" step="0.01" required disabled={disabled} />
       </label>
-      <label className="checkout-field">
+      <label className="admin-field">
         Referencia bancaria (si está disponible)
         <input name="bankReference" maxLength={120} disabled={disabled} />
       </label>
       <label>
         <input name="confirmedInBank" type="checkbox" required disabled={disabled} /> Confirmo que cotejé el abono en banca.
       </label>
-      <div className="checkout-actions">
-        <button type="submit" disabled={disabled}>{pending ? 'Verificando abono…' : 'Verificar abono'}</button>
+      <div className="admin-console-actions">
+        <button type="submit" className="admin-primary" disabled={disabled}>{pending ? 'Verificando abono…' : 'Verificar abono'}</button>
       </div>
     </form>
   )
@@ -202,19 +138,19 @@ function DeliveryActions({ savedMethod, disabled, pendingResource, onChange }) {
   const [method, setMethod] = useState(savedMethod)
 
   return (
-    <form className="checkout-form" onSubmit={(event) => {
+    <form className="admin-form" onSubmit={(event) => {
       event.preventDefault()
       if (disabled || !method || method === savedMethod) return
       onChange('delivery', { method })
     }}>
-      <label className="checkout-field">
+      <label className="admin-field">
         Método de entrega
         <select value={method} onChange={(event) => setMethod(event.target.value)} required disabled={disabled}>
           <option value="">Elige un método</option>
           {[...deliveryLabels].map(([value, label]) => <option key={value} value={value}>{label}</option>)}
         </select>
       </label>
-      <div className="checkout-actions">
+      <div className="admin-console-actions">
         <button type="submit" disabled={disabled || !method || method === savedMethod}>
           {pendingResource === 'delivery' ? 'Coordinando entrega…' : 'Coordinar entrega'}
         </button>
@@ -227,8 +163,8 @@ function DeliveryActions({ savedMethod, disabled, pendingResource, onChange }) {
   )
 }
 
-function OrderCard({ order, onOpen, onChange, action, disabled }) {
-  const card = useRef(null)
+function OrderDetail({ order, onOpen, onClose, onChange, action, disabled }) {
+  const dialog = useRef(null)
   const heading = useRef(null)
   const actionFocus = useRef(null)
   const { orderStatus, paymentStatus } = order
@@ -242,68 +178,131 @@ function OrderCard({ order, onOpen, onChange, action, disabled }) {
     if (action?.pending || !actionFocus.current) return
     const previous = actionFocus.current
     actionFocus.current = null
-    if (document.activeElement !== document.body && document.activeElement !== previous) return
+    const focused = document.activeElement
+    if (focused !== document.body && focused !== dialog.current && focused !== previous) return
     const target = previous.isConnected && !previous.disabled ? previous : heading.current
     target.focus()
   }, [action])
 
   function runAction(resource, data) {
     const focused = document.activeElement
-    if (card.current.contains(focused)) actionFocus.current = focused
+    if (dialog.current.contains(focused)) actionFocus.current = focused
     onChange(resource, data)
   }
 
+  useEffect(() => {
+    const element = dialog.current
+    if (!element.open) element.showModal()
+    heading.current.focus()
+  }, [])
+
+  function close() {
+    dialog.current.close()
+    onClose()
+  }
+
   return (
-    <li ref={card} className="product-card">
-      <h2 ref={heading} tabIndex={-1}>{order.publicId}</h2>
-      <dl>
-        <dt>Estado del pedido</dt>
-        <dd aria-live="polite">{orderLabels.get(orderStatus)}</dd>
-        <dt>Estado del pago</dt>
-        <dd aria-live="polite">{paymentLabels.get(paymentStatus) ?? 'Sin registro de pago'}</dd>
-        <dt>Entrega (hora de Bolivia)</dt>
-        <dd><time dateTime={order.requestedFor}>{deliveryTime.format(new Date(order.requestedFor))}</time></dd>
-        {savedMethod && <><dt>Método coordinado</dt><dd>{deliveryLabels.get(savedMethod)}</dd></>}
-        <dt>Contacto</dt>
-        <dd>{order.customer.name} · {order.customer.phone}</dd>
-        <dt>Universidad y referencia</dt>
-        <dd>{{ udi: 'UDI', univalle: 'Univalle', ucebol: 'UCEBOL' }[order.universityId]} · {order.deliveryReference}</dd>
-        {order.notes && <><dt>Observaciones</dt><dd>{order.notes}</dd></>}
-        <dt>Total de comida</dt>
-        <dd className="product-price">{formatPrice(order.foodTotalMinor)}</dd>
-      </dl>
-      {order.items.length > 0 && (
-        <ul>
-          {order.items.map((item) => (
-            <li key={item.productId}>{item.quantity} × {item.name} · {formatPrice(item.lineTotalMinor)}</li>
-          ))}
-        </ul>
-      )}
-      {order.receipts.length > 0 && (
-        <button type="button" onClick={(event) => onOpen({ order, opener: event.currentTarget })}>
-          Abrir último comprobante
-        </button>
-      )}
-      {whatsappUrl && (
-        <a className="catalog-button" href={whatsappUrl} target="_blank" rel="noopener noreferrer">
-          Contactar por WhatsApp
-        </a>
-      )}
-      {canVerify && <PaymentVerification disabled={disabled} pending={pendingResource === 'payment'} onChange={runAction} />}
-      {nextStatus && (
-        <button type="button" disabled={disabled || (nextStatus === 'preparing' && paymentStatus !== 'verified')}
-          onClick={() => runAction('status', { orderStatus: nextStatus })}>
-          {pendingResource === 'status' ? 'Guardando estado…' : nextLabel}
-        </button>
-      )}
-      {orderStatus === 'ready' && (
-        <DeliveryActions key={savedMethod} savedMethod={savedMethod} disabled={disabled}
-          pendingResource={pendingResource} onChange={runAction} />
-      )}
-      {action?.pending && <p role="status">Guardando cambio…</p>}
-      {action?.error && <p role="alert">{action.error}</p>}
-      {action?.saved && <p role="status">Cambio guardado.</p>}
-    </li>
+    <dialog
+      ref={dialog}
+      className="admin-dialog admin-detail"
+      aria-labelledby="admin-order-detail-title"
+      onClick={(event) => {
+        if (event.target === event.currentTarget) close()
+      }}
+      onCancel={(event) => {
+        event.preventDefault()
+        close()
+      }}
+    >
+      <div>
+        <header className="admin-surface-heading">
+          <h2 ref={heading} id="admin-order-detail-title" className="admin-detail-code" tabIndex={-1}>{order.publicId}</h2>
+          <button type="button" onClick={close}>Cerrar detalle</button>
+        </header>
+        <div className="admin-surface-content admin-detail-body">
+          <dl className="admin-detail-facts">
+            <div>
+              <dt>Estado del pedido</dt>
+              <dd className="admin-badge" data-order={orderStatus} aria-live="polite">{orderLabels.get(orderStatus)}</dd>
+            </div>
+            <div>
+              <dt>Estado del pago</dt>
+              <dd className="admin-badge" data-payment={paymentStatus} aria-live="polite">
+                {paymentLabels.get(paymentStatus) ?? 'Sin registro de pago'}
+              </dd>
+            </div>
+            <div>
+              <dt>Entrega (hora de Bolivia)</dt>
+              <dd><time dateTime={order.requestedFor}>{deliveryTime.format(new Date(order.requestedFor))}</time></dd>
+            </div>
+            {savedMethod && (
+              <div><dt>Método coordinado</dt><dd>{deliveryLabels.get(savedMethod)}</dd></div>
+            )}
+            <div><dt>Contacto</dt><dd>{order.customer.name} · {order.customer.phone}</dd></div>
+            <div className="admin-detail-wide">
+              <dt>Universidad y referencia</dt>
+              <dd>{universityLabels[order.universityId]} · {order.deliveryReference}</dd>
+            </div>
+            {order.notes && <div className="admin-detail-wide"><dt>Observaciones</dt><dd>{order.notes}</dd></div>}
+          </dl>
+          <div className="admin-detail-panel">
+            <h3>Productos del pedido</h3>
+            {order.items.length > 0 && (
+              <ul className="admin-detail-items" role="list">
+                {order.items.map((item) => (
+                  <li key={item.productId}>
+                    <span>{item.quantity} × {item.name}</span>
+                    <span className="admin-resource-price">{formatPrice(item.lineTotalMinor)}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <p className="admin-detail-total">
+              <strong>Total de comida</strong><strong className="admin-resource-price">{formatPrice(order.foodTotalMinor)}</strong>
+            </p>
+          </div>
+          {(order.receipts.length > 0 || whatsappUrl) && (
+            <div className="admin-console-actions">
+              {order.receipts.length > 0 && (
+                <button type="button" onClick={(event) => onOpen({ order, opener: event.currentTarget })}>
+                  Abrir último comprobante
+                </button>
+              )}
+              {whatsappUrl && (
+                <a className="admin-button" href={whatsappUrl} target="_blank" rel="noopener noreferrer">
+                  Contactar por WhatsApp
+                </a>
+              )}
+            </div>
+          )}
+          {canVerify && (
+            <div className="admin-detail-panel">
+              <h3>Verificación del abono</h3>
+              <PaymentVerification disabled={disabled} pending={pendingResource === 'payment'} onChange={runAction} />
+            </div>
+          )}
+          {nextStatus && (
+            <div className="admin-console-actions">
+              <button type="button" className="admin-primary"
+                disabled={disabled || (nextStatus === 'preparing' && paymentStatus !== 'verified')}
+                onClick={() => runAction('status', { orderStatus: nextStatus })}>
+                {pendingResource === 'status' ? 'Guardando estado…' : nextLabel}
+              </button>
+            </div>
+          )}
+          {orderStatus === 'ready' && (
+            <div className="admin-detail-panel">
+              <h3>Coordinación de entrega</h3>
+              <DeliveryActions key={savedMethod} savedMethod={savedMethod} disabled={disabled}
+                pendingResource={pendingResource} onChange={runAction} />
+            </div>
+          )}
+          {action?.pending && <p role="status">Guardando cambio…</p>}
+          {action?.error && <p role="alert">{action.error}</p>}
+          {action?.saved && <p role="status">Cambio guardado.</p>}
+        </div>
+      </div>
+    </dialog>
   )
 }
 
@@ -311,6 +310,7 @@ function OrdersPanel({ onSessionEnd }) {
   const [query, setQuery] = useState(initialQuery)
   const [result, setResult] = useState(null)
   const [attentionCount, setAttentionCount] = useState(null)
+  const [selection, setSelection] = useState(null)
   const [preview, setPreview] = useState(null)
   const [logout, setLogout] = useState(null)
   const [action, setAction] = useState(null)
@@ -318,6 +318,9 @@ function OrdersPanel({ onSessionEnd }) {
   const orderRequest = useRef(null)
   const results = useRef(null)
   const current = result?.query === query ? result : null
+  const selectedId = selection?.order.id
+  const selectedOrder = current?.page?.orders.find(({ id }) => id === selectedId) ?? selection?.order
+  const detailOpener = selection?.opener
   const saving = Boolean(action?.pending)
   const controlsDisabled = saving || Boolean(logout?.pending)
 
@@ -347,6 +350,7 @@ function OrdersPanel({ onSessionEnd }) {
 
   function changeFilters(filters) {
     if (orderRequest.current || logoutRequest.current) return
+    setSelection(null)
     setPreview(null)
     setAction(null)
     setQuery({ ...query, offset: 0, ...filters })
@@ -364,15 +368,11 @@ function OrdersPanel({ onSessionEnd }) {
       const changes = resource === 'delivery'
         ? { delivery: { method: confirmed.method, coordinationNotes: confirmed.coordinationNotes } }
         : { orderStatus: confirmed.orderStatus, paymentStatus: confirmed.paymentStatus }
-      setResult(({ page, ...previous }) => ({
-        ...previous,
-        page: { ...page, orders: page.orders.map((row) => row.id === order.id ? { ...row, ...changes } : row) },
-      }))
-      if (resource !== 'delivery') {
-        const delta = Number(attentionPayments.has(changes.paymentStatus)) - Number(attentionPayments.has(order.paymentStatus))
-        setAttentionCount((count) => Math.max(0, count + delta))
-      }
+      setSelection((selected) => selected?.order.id === order.id
+        ? { ...selected, order: { ...order, ...changes } }
+        : selected)
       setAction({ id: order.id, saved: true })
+      setQuery((currentQuery) => ({ ...currentQuery }))
     } catch (cause) {
       if (signal.aborted) return
       if (cause.status === 401) onSessionEnd(cause.message)
@@ -382,13 +382,22 @@ function OrdersPanel({ onSessionEnd }) {
     }
   }
 
-  function changePage(filters) {
+  function changePage(offset) {
     results.current.focus()
-    changeFilters(filters)
+    changeFilters({ offset })
+  }
+
+  function closeDetail() {
+    const target = detailOpener.isConnected
+      ? detailOpener
+      : results.current.querySelector('button[aria-expanded="true"]') ?? results.current
+    target.focus()
+    setSelection(null)
   }
 
   function closePreview() {
-    preview.opener.focus()
+    const target = preview.opener.isConnected ? preview.opener : results.current
+    target.focus()
     setPreview(null)
   }
 
@@ -410,86 +419,39 @@ function OrdersPanel({ onSessionEnd }) {
   }
 
   return (
-    <div className="admin-orders">
-      {attentionCount !== null && (
-        <>
-          <div className="checkout-actions">
-            <button type="button" onClick={endSession} disabled={controlsDisabled}>
-              {logout?.pending ? 'Cerrando sesión…' : 'Cerrar sesión'}
-            </button>
-            <button type="button" onClick={() => changeFilters({})} disabled={controlsDisabled}>Actualizar pedidos</button>
-            <a href="#/admin/productos">Productos</a>
-            <a href="#/admin/publicidad">Publicidad de Inicio</a>
-            {logout?.error && <p role="alert">{logout.error}</p>}
-          </div>
-          {attentionCount > 0 && <AttentionNotice count={attentionCount} onChange={changeFilters} disabled={controlsDisabled} />}
-          <div className="checkout-actions" role="group" aria-label="Vista de pedidos">
-            <button type="button" aria-pressed={query.view === 'active'} disabled={controlsDisabled}
-              onClick={() => changeFilters({ view: 'active', orderStatus: '', paymentStatus: '' })}>Activos</button>
-            <button type="button" aria-pressed={query.view === 'history'} disabled={controlsDisabled}
-              onClick={() => changeFilters({ view: 'history', orderStatus: '', paymentStatus: '' })}>Historial</button>
-          </div>
-          <div className="checkout-actions">
-            <StatusFilter name="orderStatus" title="Estado del pedido" labels={orderLabels}
-              value={query.orderStatus} onChange={changeFilters} disabled={controlsDisabled} />
-            <StatusFilter name="paymentStatus" title="Estado del pago" labels={paymentLabels}
-              value={query.paymentStatus} onChange={changeFilters} disabled={controlsDisabled} />
-          </div>
-        </>
+    <AdminConsole section="orders" logout={logout} onLogout={endSession} disabled={controlsDisabled}
+      actions={
+        <button type="button" disabled={controlsDisabled} onClick={() => changeFilters({})}>Actualizar pedidos</button>
+      }
+      filters={(
+        <div className="admin-console-filters" role="group" aria-label="Filtros de pedidos">
+          <StatusFilter name="orderStatus" title="Estado del pedido" labels={orderLabels}
+            value={query.orderStatus} onChange={changeFilters} disabled={controlsDisabled} />
+          <StatusFilter name="paymentStatus" title="Estado del pago" labels={paymentLabels}
+            value={query.paymentStatus} onChange={changeFilters} disabled={controlsDisabled} />
+        </div>
+      )}>
+      <OrderQueueView query={query} result={current} results={results} attentionCount={attentionCount}
+        disabled={controlsDisabled} onChange={changeFilters} onChangePage={changePage}
+        selectedId={selectedId} onSelect={(order, opener) => setSelection({ order, opener })}
+        onOpenReceipt={setPreview} />
+      {selectedOrder && (
+        <OrderDetail key={selectedOrder.id} order={selectedOrder} onOpen={setPreview} onClose={closeDetail}
+          onChange={(resource, data) => changeOrder(selectedOrder, resource, data)}
+          action={action?.id === selectedOrder.id ? action : null} disabled={controlsDisabled} />
       )}
-      <div ref={results} className="admin-order-results" role="region" aria-label="Resultados de pedidos" tabIndex={-1}>
-        {!current && <p role="status">Consultando pedidos…</p>}
-        {current?.error && (
-          <div className="checkout-actions">
-            <p role="alert">{current.error}</p>
-            <button type="button" disabled={controlsDisabled} onClick={() => changePage({ offset: query.offset })}>Reintentar</button>
-          </div>
-        )}
-        {current?.page && (
-          <>
-            {current.page.orders.length === 0 ? <p role="status">No hay pedidos para esta vista y filtros.</p> : (
-              <ul className="product-list">
-                {current.page.orders.map((order) => (
-                  <OrderCard key={order.id} order={order} onOpen={setPreview}
-                    onChange={(resource, data) => changeOrder(order, resource, data)}
-                    action={action?.id === order.id ? action : null} disabled={controlsDisabled} />
-                ))}
-              </ul>
-            )}
-            {(query.offset > 0 || current.page.nextOffset !== null) && (
-              <nav className="checkout-actions" aria-label="Paginación de pedidos">
-                <button type="button" disabled={controlsDisabled || query.offset === 0}
-                  onClick={() => changePage({ offset: query.offset - query.limit })}>Anterior</button>
-                <span>Página {query.offset / query.limit + 1}</span>
-                <button type="button" disabled={controlsDisabled || current.page.nextOffset === null}
-                  onClick={() => changePage({ offset: current.page.nextOffset })}>Siguiente</button>
-              </nav>
-            )}
-          </>
-        )}
-      </div>
       {preview && <ReceiptPreview order={preview.order} onClose={closePreview} onSessionEnd={onSessionEnd} />}
-    </div>
+    </AdminConsole>
   )
 }
 
 export default function AdminOrders() {
   const [loginNotice, setLoginNotice] = useState(null)
-  const heading = useRef(null)
-  const previousNotice = useRef(loginNotice)
   const endSession = useCallback((notice = loginRequired) => setLoginNotice(notice), [])
 
-  useEffect(() => {
-    if (previousNotice.current === loginNotice) return
-    previousNotice.current = loginNotice
-    heading.current.focus()
-  }, [loginNotice])
+  if (loginNotice) {
+    return <AdminLogin title="Administración de pedidos" notice={loginNotice} onLogin={() => setLoginNotice(null)} />
+  }
 
-  return (
-    <main className="catalog">
-      <h1 ref={heading} tabIndex={-1}>Administración de pedidos</h1>
-      {loginNotice ? <AdminLogin notice={loginNotice} onLogin={() => setLoginNotice(null)} />
-        : <OrdersPanel onSessionEnd={endSession} />}
-    </main>
-  )
+  return <OrdersPanel onSessionEnd={endSession} />
 }
