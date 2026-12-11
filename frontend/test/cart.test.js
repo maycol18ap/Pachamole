@@ -30,6 +30,26 @@ test('suma los subtotales de distintos productos en centavos', () => {
   assert.equal(subtotalMinor, 1775)
 })
 
+test('agrega la cantidad del detalle a la misma línea del carrito', () => {
+  const { productId } = originario
+  const cart = cartReducer(new Map(), addOriginario)
+  const updated = cartReducer(cart, { type: 'add-many', product: originario, quantity: 2 })
+
+  assert.equal(cart.get(productId), 1)
+  assert.equal(updated.get(productId), 3)
+  assert.equal(summarizeCart([originario], updated).subtotalMinor, 4500)
+})
+
+test('el detalle rechaza cantidades inválidas y productos agotados', () => {
+  const cart = new Map()
+  const addMany = { type: 'add-many', product: originario, quantity: 2 }
+
+  for (const quantity of [undefined, 0, -1, 1.5, '2', Number.MAX_SAFE_INTEGER + 1]) {
+    assert.equal(cartReducer(cart, { ...addMany, quantity }), cart)
+  }
+  assert.equal(cartReducer(cart, { ...addMany, product: { ...originario, available: false } }), cart)
+})
+
 test('disminuye hasta 1 y quita la última línea solo con Quitar', () => {
   const { productId } = originario
   const twoUnits = cartReducer(cartReducer(new Map(), addOriginario), addOriginario)

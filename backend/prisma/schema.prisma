@@ -87,17 +87,50 @@ model Category {
 }
 
 model Product {
-  id         String      @id @default(uuid()) @db.Uuid
-  categoryId String      @map("category_id") @db.Uuid
-  name       String
-  priceMinor Int         @map("price_minor")
-  active     Boolean
-  available  Boolean
-  category   Category    @relation(fields: [categoryId], references: [id], onDelete: Restrict)
-  orderItems OrderItem[]
+  id          String        @id @default(uuid()) @db.Uuid
+  categoryId  String        @map("category_id") @db.Uuid
+  name        String
+  priceMinor  Int           @map("price_minor")
+  active      Boolean
+  available   Boolean
+  description String?
+  imageAlt    String?       @map("image_alt")
+  category    Category      @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  photo       ProductPhoto?
+  homeBanners HomeBanner[]
+  orderItems  OrderItem[]
 
   @@index([categoryId])
   @@map("products")
+  @@schema("pachamole")
+}
+
+model ProductPhoto {
+  productId   String  @id @map("product_id") @db.Uuid
+  version     String
+  bytes       Bytes
+  storagePath String? @map("storage_path")
+  product     Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@map("product_photos")
+  @@schema("pachamole")
+}
+
+model HomeBanner {
+  id                 String  @id @default(uuid()) @db.Uuid
+  productId          String  @map("product_id") @db.Uuid
+  imageAlt           String  @map("image_alt") @db.VarChar(200)
+  position           Int
+  active             Boolean
+  expectedPriceMinor Int?    @map("expected_price_minor")
+  imageVersion       String  @map("image_version")
+  imageBytes         Bytes   @map("image_bytes")
+  storagePath        String? @map("storage_path")
+  product            Product @relation(fields: [productId], references: [id], onDelete: Restrict)
+
+  @@index([productId])
+  @@index([position, id])
+  @@map("home_banners")
   @@schema("pachamole")
 }
 

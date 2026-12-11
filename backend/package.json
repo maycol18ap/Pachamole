@@ -12,7 +12,8 @@
     "admin:create": "node scripts/create-admin.js",
     "test": "node --test",
     "dev": "node --watch src/index.js",
-    "start": "node src/index.js"
+    "start": "node src/index.js",
+    "media:copy:supabase-dev": "node prisma/copy-media-supabase-dev.js"
   },
   "keywords": [],
   "author": "",

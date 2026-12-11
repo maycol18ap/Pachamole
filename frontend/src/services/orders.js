@@ -24,7 +24,17 @@ export async function fetchTrackedOrder(token, signal) {
     throw new Error(trackingError)
   }
 
-  return { publicId, orderStatus, paymentStatus, foodTotalMinor }
+  return {
+    publicId,
+    orderStatus,
+    paymentStatus,
+    foodTotalMinor,
+    ...(body.paymentQrAvailable === true && { paymentQrAvailable: true }),
+  }
+}
+
+export function paymentQrUrl(token) {
+  return `${apiBaseUrl}/api/orders/track/${encodeURIComponent(token)}/payment-qr`
 }
 
 export async function uploadOrderReceipt(token, file, signal) {

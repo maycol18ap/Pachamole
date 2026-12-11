@@ -2,6 +2,7 @@ import cors from "cors";
 import { Router } from "express";
 import { handleApiNotFound, ValidationError } from "../../middleware/api-errors.js";
 import { isObject } from "../../middleware/validation.js";
+import { createAdminHomeBannersRouter } from "../catalog/home-banners.routes.js";
 import { createAdminAnalyticsRouter } from "./admin-analytics.routes.js";
 import { isAdminPassword, normalizeAdminUsername, verifyAdminPassword } from "./admin-credentials.js";
 import { requireAdminOrigin, validateAdminOrigin } from "./admin-origin.js";
@@ -29,7 +30,7 @@ function validateLogin(req, _res, next) {
   return next();
 }
 
-export function createAdminRouter(db, parseJson, { origin, protectedRoutes } = {}) {
+export function createAdminRouter(db, parseJson, { origin, protectedRoutes, mediaStorage } = {}) {
   const allowedOrigin = validateAdminOrigin(origin);
   const router = Router();
   const requireSession = requireAdminSession(db);
@@ -72,7 +73,8 @@ export function createAdminRouter(db, parseJson, { origin, protectedRoutes } = {
     (req, res) => revokeAdminSession(db, req, res, allowedOrigin),
   );
 
-  router.use("/products", requireSession, parseJson, createAdminProductsRouter(db));
+  router.use("/products", requireSession, parseJson, createAdminProductsRouter(db, mediaStorage));
+  router.use("/home-banners", requireSession, parseJson, createAdminHomeBannersRouter(db, mediaStorage));
   if (protectedRoutes) router.use(requireSession, parseJson, protectedRoutes);
   router.use(handleApiNotFound);
   return router;

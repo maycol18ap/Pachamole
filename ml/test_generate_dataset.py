@@ -1,15 +1,15 @@
-import csv
+from __future__ import annotations
+
 from pathlib import Path
-import shutil
-import subprocess
-import sys
-from tempfile import TemporaryDirectory
-import unittest
+import pandas as pd
 
+from src.generate_dataset import (
+    COLUMNAS_PII_PROHIBIDAS,
+    SEED,
+    generar_dataset,
+)
 
-GENERATOR_PATH = Path("ml/src/generate_dataset.py")
-CSV_PATH = Path("ml/data/synthetic/demand_data.csv")
-COLUMNS = [
+COLUMNAS_ESPERADAS = [
     "fecha_hora",
     "dia_semana",
     "universidad",
@@ -17,62 +17,40 @@ COLUMNS = [
     "volumen_pedidos",
     "tipo_dato",
 ]
-UNIVERSITIES = {"UDI", "Univalle", "UCEBOL"}
 
 
-class GenerateDatasetTest(unittest.TestCase):
-    def generate_csv(self, root):
-        source = Path(__file__).resolve().parent / "src" / GENERATOR_PATH.name
-        script = root / GENERATOR_PATH
-        script.parent.mkdir(parents=True)
-        shutil.copyfile(source, script)
-        subprocess.run(
-            [sys.executable, str(GENERATOR_PATH)],
-            cwd=root,
-            check=True,
-            stdout=subprocess.DEVNULL,
-        )
-        return root / CSV_PATH
+def test_reproducibilidad_misma_semilla_produce_mismos_datos() -> None:
+    """Prueba negativa / reproducibilidad: correr dos veces con la misma semilla da datos idénticos."""
+    df_1 = generar_dataset(seed=SEED, periods=48, output_path=None)
+    df_2 = generar_dataset(seed=SEED, periods=48, output_path=None)
+    pd.testing.assert_frame_equal(df_1, df_2)
 
-    def assert_valid_rows(self, rows):
-        universities_by_hour = {}
-        for row in rows:
-            hour = row["fecha_hora"]
-            university = row["universidad"]
-            universities = universities_by_hour.setdefault(hour, set())
-            self.assertNotIn(university, universities, f"Fila duplicada: {hour}, {university}")
-            universities.add(university)
-            self.assertRegex(row["volumen_pedidos"], r"\A[0-9]+\Z")
-            self.assertEqual(row["tipo_dato"], "sintetico")
 
-        self.assertTrue(universities_by_hour, "El CSV no tiene filas de datos")
-        for hour, universities in universities_by_hour.items():
-            self.assertEqual(universities, UNIVERSITIES, f"Universidades en {hour}")
+def test_semilla_distinta_cambia_volumen_pedidos() -> None:
+    df_a = generar_dataset(seed=42, periods=48, output_path=None)
+    df_b = generar_dataset(seed=123, periods=48, output_path=None)
+    assert not df_a["volumen_pedidos"].equals(df_b["volumen_pedidos"])
 
-    def test_csv_is_reproducible_and_valid(self):
-        with TemporaryDirectory() as temp_dir:
-            root = Path(temp_dir)
-            first_csv = self.generate_csv(root / "first")
-            second_csv = self.generate_csv(root / "second")
-            self.assertEqual(first_csv.read_bytes(), second_csv.read_bytes())
 
-            with first_csv.open(encoding="utf-8", newline="") as csv_file:
-                reader = csv.DictReader(csv_file)
-                self.assertEqual(reader.fieldnames, COLUMNS)
-                self.assert_valid_rows(reader)
+def test_esquema_sin_personas_reales_y_valores_validos() -> None:
+    df = generar_dataset(seed=SEED, periods=24, output_path=None)
 
-    def test_rejects_duplicate_hour_and_university(self):
-        rows = [
-            {
-                "fecha_hora": "2026-11-01 08:00:00",
-                "dia_semana": "Sunday",
-                "universidad": university,
-                "franja_horaria": "manana",
-                "volumen_pedidos": "0",
-                "tipo_dato": "sintetico",
-            }
-            for university in ("UDI", "Univalle", "UCEBOL")
-        ]
-        self.assert_valid_rows(rows)
-        with self.assertRaisesRegex(AssertionError, "Fila duplicada"):
-            self.assert_valid_rows([*rows, rows[0].copy()])
+    assert list(df.columns) == COLUMNAS_ESPERADAS
+    columnas_minusculas = {col.lower() for col in df.columns}
+    assert columnas_minusculas.isdisjoint(COLUMNAS_PII_PROHIBIDAS)
+
+    assert len(df) == 24 * 3
+    assert set(df["universidad"].unique()) == {"UDI", "Univalle", "UCEBOL"}
+    assert set(df["franja_horaria"].unique()).issubset({"manana", "tarde", "noche"})
+    assert (df["volumen_pedidos"] >= 0).all()
+    assert (df["tipo_dato"] == "sintetico").all()
+
+
+def test_escribe_csv_en_ruta_indicada(tmp_path: Path) -> None:
+    salida = tmp_path / "demand_test.csv"
+    generar_dataset(seed=SEED, periods=12, output_path=salida)
+
+    assert salida.exists()
+    cargado = pd.read_csv(salida, encoding="utf-8")
+    assert len(cargado) == 12 * 3
+    assert list(cargado.columns) == COLUMNAS_ESPERADAS

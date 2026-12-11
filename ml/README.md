@@ -1,30 +1,32 @@
-# Módulo ML — Dataset Sintético de Demanda
+# Módulo ML — Pronóstico de demanda sintética
 
 Este conjunto de datos contiene volúmenes ficticios de pedidos para el análisis experimental de demanda.
 
-## Requisitos
+## Instalación
 
-- Python 3.10 o superior
-- `pandas`
-- `numpy`
-
-## Instalación y generación
-
-Desde la raíz del repositorio, crea un entorno virtual e instala las dependencias.
+Desde la raíz del repositorio, crea un entorno virtual con Python 3.13 e instala las versiones del experimento.
 
 ```bash
-python -m venv ml/.venv
+python3.13 -m venv ml/.venv
 source ml/.venv/bin/activate
-python -m pip install pandas numpy
+python -m pip install numpy==2.5.3 pandas==3.0.6 scikit-learn==1.9.1 pytest==9.2.0
 ```
 
-Ejecuta el generador desde la raíz.
+En Windows con PowerShell, usa `py -3.13 -m venv ml/.venv` para crear el entorno y `.\ml\.venv\Scripts\Activate.ps1` para activarlo.
+
+## Generación y evaluación
+
+Con el entorno activo, ejecuta estos comandos desde la raíz del repositorio.
 
 ```bash
-python ml/src/generate_dataset.py
+python ml/src/generate_dataset.py --seed 42
+python ml/src/evaluacion_temporal.py --alpha 1
+python ml/src/evaluacion_temporal.py --alpha 100000
 ```
 
-El script escribe [`ml/data/synthetic/demand_data.csv`](data/synthetic/demand_data.csv) en UTF-8. El CSV contiene 1.500 filas, una por cada combinación de universidad y hora en un total de 500 horas consecutivas a partir del 1 de noviembre de 2026 a las 08:00.
+El generador escribe [`ml/data/synthetic/demand_data.csv`](data/synthetic/demand_data.csv) en UTF-8. El CSV contiene 1.500 filas (500 horas consecutivas × 3 universidades) desde el 1 de noviembre de 2026 a las 08:00. Cada fila contiene el conteo simulado de pedidos para una universidad en una hora.
+
+La evaluación compara Ridge con el volumen observado la hora anterior en la misma universidad. El [informe](reports/informe_f7_03.md) recoge las métricas de ambas configuraciones de `alpha`.
 
 ## Columnas del CSV
 
@@ -41,14 +43,14 @@ El script escribe [`ml/data/synthetic/demand_data.csv`](data/synthetic/demand_da
 
 La semilla fija `42` inicializa el generador de números aleatorios de NumPy. Con las mismas versiones de las dependencias, volver a ejecutar el script reproduce el CSV.
 
-El volumen de pedidos se muestrea con una distribución de Poisson. El promedio entre semana es 9 para `manana` (07:00–11:59), 16 para `tarde` (12:00–17:59) y 6 para `noche` (18:00–06:59). El sábado y el domingo se aplica un factor de 0,6 a esos promedios, con un mínimo de 2. UDI, Univalle y UCEBOL usan la misma distribución en cada hora y reciben un valor simulado por separado.
+El volumen de pedidos se muestrea con una distribución de Poisson. Sus tasas son supuestos del experimento y se usan sin calibración con datos reales de Pachamole. El promedio entre semana es 9 para `manana` (07:00–11:59), 16 para `tarde` (12:00–17:59) y 6 para `noche` (18:00–06:59). El sábado y el domingo se aplica un factor de 0,6 a esos promedios, con un mínimo de 2. UDI, Univalle y UCEBOL usan la misma distribución en cada hora y reciben un valor simulado por separado.
 
 La simulación cubre las 24 horas del día, por lo que incluye registros fuera del horario de atención de referencia del MVP (11:00–22:00).
 
 ## Pruebas
 
-Desde la raíz del repositorio, ejecuta `unittest` con las dependencias del generador instaladas.
+Desde la raíz del repositorio, ejecuta la suite con el entorno activo.
 
 ```bash
-python -m unittest discover -s ml -v
+python -m pytest -v ml
 ```

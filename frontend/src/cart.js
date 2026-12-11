@@ -8,11 +8,13 @@ export function cartReducer(cart, action) {
   switch (action.type) {
     case 'clear':
       return new Map()
-    case 'add': {
+    case 'add':
+    case 'add-many': {
       const { productId, available } = action.product
-      if (!available) return cart
+      const added = action.type === 'add' ? 1 : action.quantity
+      if (!available || !Number.isSafeInteger(added) || added < 1) return cart
 
-      const quantity = (cart.get(productId) ?? 0) + 1
+      const quantity = (cart.get(productId) ?? 0) + added
       if (!Number.isSafeInteger(quantity)) return cart
 
       return new Map(cart).set(productId, quantity)

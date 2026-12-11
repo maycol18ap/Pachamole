@@ -10,7 +10,7 @@ Dark kitchen Bolivia × México para estudiantes de Santa Cruz, con cocina cerca
 2. Indica nombre, celular, universidad, referencia, observaciones, fecha/hora futura válida. No se crean cuentas de cliente.
 3. Ve pantalla de revisión: productos, cantidades, subtotal **solo de comida**, métodos de pago, información de envío y condiciones.
 4. Lee antes de pagar: «El QR cubre solamente productos. El envío se coordina por WhatsApp y se paga por separado; el valor aproximado es Bs 5–10 y puede variar».
-5. Presiona **Registrar pedido**. React llama a Express; el servidor valida, recalcula precios/stock y registra transaccionalmente el pedido, genera ID legible + token privado + previene duplicados.
+5. Presiona **Confirmar pedido**. React llama a Express y el servidor valida, recalcula precios y disponibilidad, registra el pedido en una transacción y genera un ID público y un token privado. La clave de idempotencia previene duplicados.
 6. Aparece comprobante de pedido **registrado**, QR para pagar los productos, opción de subir comprobante, botón «Contactar por WhatsApp» y enlace de seguimiento. El pedido existe aunque nunca abra WhatsApp.
 7. La administración ve el pedido y comprobante, comprueba **en banca/notificaciones bancarias** que recibió monto correcto. Solo entonces marca pago verificado; no basta la captura.
 8. Pago verificado: si es programado, queda en espera; si corresponde, pasa a preparación.
@@ -32,7 +32,7 @@ No permitir `preparing` sin pago verificado. No crear segundo pedido al adjuntar
 - QR receptor y acceso a banca son datos operativos pendientes; no incluir datos bancarios ficticios como reales.
 
 ## Horario y programación
-- Horario de referencia: **11:00 a 22:00** (zona America/La_Paz).
+- Horario de referencia: **11:00 a 19:00** (zona America/La_Paz). Las franjas deben empezar antes del cierre.
 - Se acepta elección de horario futuro, sujeta a capacidad/tiempo de preparación y disponibilidad. No ofrecer entrega instantánea a minutos del cierre si resulta imposible.
 - Si visita fuera de horario: «Estamos cerrados. Programa tu pedido o contáctanos».
 - Las franjas exactas, capacidad y preparación por producto quedan configurables; no hay reglas confirmadas aún.

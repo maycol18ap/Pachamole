@@ -116,7 +116,9 @@ pnpm --dir backend db:catalog:sync
 
 La fuente es [catalogo-propuesto.json](../../design-source/catalogo/catalogo-propuesto.json). Cada producto requiere una categoría conocida, un UUID asignado y un precio confirmado en bolivianos con hasta dos decimales. Se guarda el precio en centavos enteros, `enMenuInicial` como `active` y `disponible` como `available`. La carga crea la categoría `extras` y asigna UUID fijos a Guacamole, Crema Agria y Ají Pacha. `Burrito al paso` conserva el UUID de `Nachos Pacha (Combo)` del demo y sale disponible en el catálogo oficial.
 
-La sincronización gestiona productos por UUID y categorías por slug. En una transacción inserta los faltantes, actualiza los productos que coinciden con el demo y deja intactos los que ya coinciden con el oficial. Si un producto gestionado difiere de ambas versiones o una categoría gestionada tiene un nombre distinto, el comando identifica el conflicto, devuelve código `1` y revierte toda la carga. Revisa el registro indicado antes de volver a ejecutar. Las filas ajenas al catálogo, las universidades y el historial de pedidos se conservan. Para cargar universidades en una base nueva, usa `db:seed`.
+La misma carga lee `descripcion` y el WebP de `imagenes/` nombrado en `foto`. Prisma guarda el archivo WebP optimizado en `product_photos`, asociado al UUID. En los productos existentes que aún carecen de foto, la importación incorpora el WebP y completa una descripción vacía. Las fotos y descripciones gestionadas desde **Productos** en el panel se conservan al repetirla.
+
+La sincronización gestiona productos por UUID y categorías por slug. En una transacción inserta los faltantes, actualiza los productos que coinciden con el demo y completa la presentación inicial de las fichas oficiales. Si los campos comerciales de un producto gestionado difieren de ambas versiones o una categoría gestionada tiene un nombre distinto, el comando identifica el conflicto, devuelve código `1` y revierte toda la carga. Revisa el registro indicado antes de volver a ejecutar. Las filas ajenas al catálogo, las universidades y el historial de pedidos se conservan. Para cargar universidades en una base nueva, usa `db:seed`.
 
 En una base vacía, la carga oficial deja 12 productos y 4 categorías. La segunda ejecución informa cero creaciones y cero actualizaciones. Con Express apuntando a la misma base, consulta el catálogo en otra terminal.
 
@@ -142,6 +144,8 @@ pnpm --dir backend exec node --test test/catalog-sync.test.js
 ```
 
 ## Sincronizar el catálogo oficial en Supabase de desarrollo
+
+Aplica también la migración de fichas de catálogo. Para la carga, el rol necesita lectura e inserción en `product_photos`. El rol de Express necesita lectura, inserción y actualización en esa tabla para publicar y reemplazar imágenes.
 
 En **Connect** del proyecto de desarrollo, identifica su referencia y copia una URL PostgreSQL. Se admite la conexión directa y los poolers oficiales de sesión o de transacción. La referencia debe coincidir con el host `db.<referencia>.supabase.co` o con el sufijo `.<referencia>` del usuario en el pooler compartido. Selecciona el proyecto de desarrollo en el panel antes de copiar la referencia.
 
@@ -212,3 +216,38 @@ DIRECT_URL="postgresql://rol_migracion:clave-ficticia@db.proyecto-ficticio.supab
 ```
 
 Para una base de desarrollo de Supabase con el esquema `pachamole` vacío o ausente, ejecuta `pnpm --dir backend exec prisma migrate deploy` y `pnpm --dir backend exec prisma migrate status` con las dos variables definidas en el entorno protegido. Prisma Migrate usa `DIRECT_URL`. En un proceso dedicado exclusivamente a migraciones, también puedes asignar el valor de `DIRECT_URL` a `DATABASE_URL` dentro de ese proceso. Mantén los diagnósticos del CLI en el entorno de operación. Para corregir un esquema compartido ya migrado, prepara una nueva migración revisada. [Aplicación de migraciones con Prisma](https://www.prisma.io/docs/orm/v6/prisma-client/deployment/deploy-migrations-from-a-local-environment).
+
+## Preparar la copia de fotos y banners a Supabase Storage
+
+El comando usa la conexión PostgreSQL del entorno de **desarrollo** y valida que corresponda al proyecto indicado. En modo simulación lista todas las versiones actuales y sus destinos. Lee únicamente identificadores y versiones de PostgreSQL. Puede ejecutarse contra la base existente antes de aplicar la migración de referencias y sin claves de Storage.
+
+```bash
+NODE_ENV=development pnpm --dir backend media:copy:supabase-dev --project-ref TU_REFERENCIA_DEV --dry-run
+```
+
+Configura las variables en el entorno protegido de Express o en su archivo local. Usa una referencia de proyecto de 20 caracteres en el comando. El comando admite el pooler de sesión en 5432 o el de transacciones en 6543 para `DATABASE_URL`. La simulación de desarrollo se verificó con el de transacciones.
+
+| Variable | Valor |
+| --- | --- |
+| `DATABASE_URL` | Conexión PostgreSQL de Supabase de desarrollo con `schema=pachamole` y `sslmode=require`. |
+| `DIRECT_URL` | Conexión directa o pooler de sesión del mismo proyecto para Prisma Migrate. |
+| `SUPABASE_MEDIA_URL` | URL del proyecto de desarrollo, con formato `https://TU_REFERENCIA_DEV.supabase.co`. |
+| `SUPABASE_MEDIA_SECRET_KEY` | Clave secreta de servidor `sb_secret_…` del mismo proyecto. Guárdala solo en el backend. |
+
+Para ejecutar la copia, el rol de PostgreSQL necesita consultar las fotos y los banners y actualizar sus referencias `storage_path`. La copia usa los buckets existentes `media-publica` y `media-privada` y verifica su visibilidad antes de subir archivos. Las fotos del catálogo se guardan en `media-publica/productos/ID/VERSION.webp` y los banners, incluidos los que están publicados, en `media-privada/banners/ID/VERSION.webp`. Así cada solicitud pública de banner sigue pasando por las reglas de publicación de Express.
+
+**Tras revisar el inventario y autorizar la ejecución**, aplica la migración aditiva `20261209000000_catalog_media_storage` en desarrollo, genera el cliente y ejecuta la copia con las variables de Storage configuradas.
+
+```bash
+pnpm --dir backend exec prisma migrate deploy
+pnpm --dir backend db:generate
+NODE_ENV=development pnpm --dir backend media:copy:supabase-dev --project-ref TU_REFERENCIA_DEV --apply
+```
+
+Para limitar la operación a un solo banner, añade `--banner-id UUID_DEL_BANNER` después de `--dry-run` o `--apply`.
+
+Cada transferencia usa una ruta versionada y nunca sobrescribe el objeto. El comando descarga el archivo y valida tipo, tamaño y SHA-256 antes de enlazarlo si los bytes originales siguen vigentes. Si ya existe un objeto idéntico, reutiliza esa copia. Cuando un objeto es incorrecto o el original cambia durante la transferencia, se conserva la ficha actual y el comando devuelve estado de salida distinto de cero. Una copia de una versión reemplazada puede quedar sin referencia en Storage para su revisión posterior.
+
+Express mantiene las mismas URLs de imágenes. Lee la copia verificada si está configurado y vuelve al BYTEA si la copia falta, falla o difiere de la versión esperada. Administración sube y verifica cada imagen nueva antes de guardar en PostgreSQL los bytes, la versión y la referencia. Si Storage no está configurado o la comprobación falla, el panel recibe un error y los datos anteriores se conservan. Para volver temporalmente a PostgreSQL, retira ambas variables `SUPABASE_MEDIA_*` de Express y reinícialo.
+
+Las pruebas descartables usan PostgreSQL con el esquema migrado y un servidor HTTP local que simula los dos buckets. Con una base vacía y local `pachamole_test_media`, define `PACHAMOLE_MEDIA_TEST_DATABASE_URL` y ejecuta `pnpm --dir backend exec node --test test/media-copy.test.js`.

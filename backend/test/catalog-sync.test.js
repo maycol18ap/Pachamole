@@ -197,7 +197,10 @@ function assertOfficialRows([categories, products]) {
   const byId = new Map(products.map(({ categoryId, ...row }) => [
     row.id, { ...row, categorySlug: categorySlugs.get(categoryId) },
   ]));
-  for (const row of expected) assert.deepEqual(byId.get(row.id), row);
+  for (const row of expected) {
+    const { descripcion } = source.productos.find(({ nombre }) => nombre === row.name);
+    assert.deepEqual(byId.get(row.id), { ...row, description: descripcion, imageAlt: null });
+  }
   for (const { id } of demoProducts) assert.ok(byId.has(id), id);
   assert.equal(byId.get(originarioId).priceMinor, 1500);
   assert.equal(byId.get(comboId).name, "Burrito al paso");
@@ -219,20 +222,35 @@ async function assertPublicCatalog(db) {
     assert.deepEqual([...new Set(products.map(({ category }) => category.slug))].sort(), [
       "combos", "extras", "refrescos", "snacks",
     ]);
-    assert.deepEqual(products.find(({ productId }) => productId === originarioId), {
+    const originario = products.find(({ productId }) => productId === originarioId);
+    const combo = products.find(({ productId }) => productId === comboId);
+    assert.deepEqual(originario, {
       productId: originarioId,
       name: "El Originario",
       category: { slug: "snacks", name: "Snacks" },
       priceMinor: 1500,
       available: true,
+      description: source.productos.find(({ nombre }) => nombre === "El Originario").descripcion,
+      imageAlt: null,
+      imageUrl: originario.imageUrl,
     });
-    assert.deepEqual(products.find(({ productId }) => productId === comboId), {
+    assert.deepEqual(combo, {
       productId: comboId,
       name: "Burrito al paso",
       category: { slug: "combos", name: "Combos" },
       priceMinor: 3500,
       available: true,
+      description: source.productos.find(({ nombre }) => nombre === "Burrito al paso").descripcion,
+      imageAlt: null,
+      imageUrl: combo.imageUrl,
     });
+    for (const { imageUrl, productId } of products) {
+      assert.match(imageUrl, new RegExp(`^/api/products/${productId}/photo/[0-9a-f]{64}$`));
+      const photo = await fetch(`http://127.0.0.1:${server.address().port}${imageUrl}`);
+      assert.equal(photo.status, 200);
+      assert.equal(photo.headers.get("Content-Type"), "image/webp");
+      assert.ok((await photo.arrayBuffer()).byteLength > 0);
+    }
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }
@@ -249,6 +267,12 @@ test("la carga oficial crea el catálogo desde cero y repetirla no cambia regist
   assertSync(runCommand(emptyUrl), 0, 0);
   assert.deepEqual(await readCatalog(db), catalog);
   await assertPublicCatalog(db);
+  const photo = await db.productPhoto.findUniqueOrThrow({ where: { productId: originarioId } });
+  await db.product.update({ where: { id: originarioId }, data: { description: "Edición de administración" } });
+  assertSync(runCommand(emptyUrl), 0, 0);
+  const edited = await db.product.findUniqueOrThrow({ where: { id: originarioId } });
+  assert.equal(edited.description, "Edición de administración");
+  assert.deepEqual(await db.productPhoto.findUniqueOrThrow({ where: { productId: originarioId } }), photo);
 });
 
 const demoUrl = process.env.PACHAMOLE_CATALOG_DEMO_TEST_DATABASE_URL;
@@ -309,7 +333,7 @@ test("la carga oficial sobre el demo revierte conflictos y conserva los UUID y e
   assert.equal((await db.product.findUniqueOrThrow({ where: { id: originarioId } })).priceMinor, 1400);
 
   await db.product.update({ where: { id: comboId }, data: { priceMinor: demoCombo.priceMinor } });
-  assertSync(runCommand(demoUrl), 3, 6);
+  assertSync(runCommand(demoUrl), 3, 9);
   const [categories, products] = await readCatalog(db);
   assert.deepEqual(categories.filter((row) => demoCategories.some(({ id }) => id === row.id)), demoCategories);
   assertOfficialRows([

@@ -1,0 +1,125 @@
+.public-deliveries {
+  box-sizing: border-box;
+  width: min(100%, 1024px);
+  margin-inline: auto;
+  padding: clamp(30px, 5vw, 48px) clamp(16px, 3vw, 24px) 40px;
+}
+
+.public-deliveries :is(h1, h2) {
+  margin: 0;
+  color: var(--public-ink);
+  font-family: var(--public-display);
+  font-weight: 900;
+  letter-spacing: normal;
+  line-height: 1.1;
+}
+
+.public-deliveries h1 {
+  font-size: clamp(2.25rem, 6vw, 3rem);
+  text-transform: uppercase;
+}
+
+.public-deliveries-intro {
+  max-width: 54ch;
+  margin: 12px auto 28px;
+}
+
+.public-delivery-points {
+  display: grid;
+  gap: clamp(16px, 3vw, 28px);
+}
+
+.public-delivery-point {
+  display: grid;
+  overflow: hidden;
+  border: 1px solid var(--public-green);
+  border-radius: 26px;
+  background: rgb(255 255 255 / 88%);
+  box-shadow: var(--public-shadow);
+  text-align: left;
+}
+
+.public-delivery-point-info {
+  align-self: center;
+  padding: clamp(18px, 4vw, 32px);
+}
+
+.public-delivery-point h2 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: clamp(2rem, 4vw, 2.5rem);
+}
+
+.public-delivery-point h2 img {
+  flex: none;
+  object-fit: contain;
+}
+
+.public-delivery-point p {
+  margin: 14px 0 20px;
+}
+
+.public-delivery-map-link {
+  box-sizing: border-box;
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  justify-content: center;
+  padding: 8px 20px;
+  border-radius: 999px;
+  font-weight: 800;
+  text-decoration: none;
+}
+
+.public-delivery-photo {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  object-position: center top;
+}
+
+.public-delivery-note {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px 28px;
+  margin-bottom: clamp(18px, 3vw, 28px);
+  padding: clamp(18px, 3vw, 28px);
+  border-radius: 26px;
+  background: var(--public-cream);
+  box-shadow: var(--public-shadow);
+  text-align: left;
+}
+
+.public-delivery-note img {
+  flex: none;
+  width: min(100%, 350px);
+  height: auto;
+  transform: scaleX(-1);
+}
+
+.public-delivery-note h2 {
+  font-size: clamp(1.8rem, 4vw, 2.25rem);
+}
+
+.public-delivery-note p {
+  margin-top: 10px;
+}
+
+@media (min-width: 640px) {
+  .public-delivery-point {
+    grid-template-columns: 2fr 3fr;
+  }
+
+  .public-delivery-note {
+    flex-direction: row;
+    justify-content: space-between;
+  }
+
+  .public-delivery-note img {
+    width: clamp(160px, 27vw, 350px);
+  }
+}

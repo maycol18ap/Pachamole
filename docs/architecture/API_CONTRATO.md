@@ -4,11 +4,11 @@ La versión identifica el documento. Las rutas conservan el prefijo `/api` y usa
 
 ## GET /api/products
 
-**Implementado en F2-01 (PR #25).** El consumo desde React está previsto en F2-03.
+**Implementado en F2-01 (PR #25).** React consume esta ruta para el menú público.
 
 **Acceso.** Público, sin sesión. **Entrada.** Sin cuerpo. Query opcional `limit` (entero de 1 a 100, por defecto 50) y `offset` (entero de 0 a `Number.MAX_SAFE_INTEGER`, por defecto 0). Cada parámetro, si se envía, admite un único valor compuesto solo por dígitos decimales. Los valores inválidos devuelven `422 VALIDATION_ERROR`, con el campo y el mensaje en `error.details`, antes de consultar PostgreSQL.
 
-**Respuesta.** `200 OK` con `products` y `nextOffset` (`offset + limit` cuando hay otra página o `null` al llegar al final). Express consulta PostgreSQL y devuelve solo productos activos, también cuando están agotados. Orden estable por slug de categoría, nombre y UUID. Cada producto incluye `productId` (UUID), `name`, `category` (`slug` y `name`), `priceMinor` (entero no negativo en centavos de boliviano) y `available` (booleano). Un fallo inesperado devuelve `500 INTERNAL_ERROR` con el formato común.
+**Respuesta.** `200 OK` con `products` y `nextOffset` (`offset + limit` cuando hay otra página o `null` al llegar al final). Express consulta PostgreSQL y devuelve solo productos activos, también cuando están agotados. El orden se aplica antes de paginar. Agrupa por slug de categoría y ordena cada grupo por precio ascendente. Los empates se resuelven por nombre y UUID. Cada producto incluye `productId` (UUID), `name`, `category` (`slug` y `name`), `priceMinor` (entero no negativo en centavos de boliviano), `available` (booleano), `description`, `imageAlt` e `imageUrl`. Los tres últimos campos admiten `null`. `imageUrl` es una ruta relativa al origen de Express. El catálogo JSON se revalida al volver a consultarlo. Un fallo inesperado devuelve `500 INTERNAL_ERROR` con el formato común.
 
 Ejemplo de contrato para un catálogo de dos productos. Ambos UUID y precios provienen del seed ficticio de #16.
 
@@ -25,14 +25,20 @@ Accept: application/json
       "name": "Nachos Pacha (Combo)",
       "category": { "slug": "combos", "name": "Combos" },
       "priceMinor": 3500,
-      "available": false
+      "available": false,
+      "description": null,
+      "imageAlt": null,
+      "imageUrl": null
     },
     {
       "productId": "8507c03c-a41e-4451-b32a-21821d56b728",
       "name": "El Originario",
       "category": { "slug": "snacks", "name": "Snacks" },
       "priceMinor": 1400,
-      "available": true
+      "available": true,
+      "description": null,
+      "imageAlt": null,
+      "imageUrl": null
     }
   ],
   "nextOffset": null
@@ -51,7 +57,17 @@ Error del catálogo (`500`, mismo payload genérico de #17).
 {"error":{"code":"INTERNAL_ERROR","message":"Ocurrió un error interno."}}
 ```
 
-React muestra carga mientras espera, comprueba `response.ok` antes de leer `products` y usa `error.message` cuando recibe un error JSON. Si falla la red o no puede leer la respuesta, muestra un mensaje local y ofrece reintento. En la primera página, `products: []` muestra el estado vacío. Para cada fila, usa `productId` como clave y como referencia del carrito. Formatea `priceMinor / 100` con `Intl.NumberFormat("es-BO", { style: "currency", currency: "BOB" })`. Así, El Originario muestra Bs 14,00 y permite agregar. El combo muestra Bs 35,00 y «Agotado», con el botón de agregar deshabilitado. La disponibilidad se vuelve a comprobar en Express al registrar el pedido.
+React recorre las páginas del catálogo al abrir el menú y espera a que termine la carga para mostrar las secciones. Comprueba `response.ok` antes de leer `products` y usa `error.message` cuando recibe un error JSON. Si falla la red o no puede leer la respuesta, muestra un mensaje local y ofrece reintento. En la primera página, `products: []` muestra el estado vacío. Para cada fila, usa `productId` como clave y como referencia del carrito. Formatea `priceMinor / 100` con `Intl.NumberFormat("es-BO", { style: "currency", currency: "BOB" })`. Así, El Originario muestra Bs 14,00 y permite agregar. El combo muestra Bs 35,00 y «Agotado», con el botón de agregar deshabilitado. La disponibilidad se vuelve a comprobar en Express al registrar el pedido.
+
+## GET /api/products/:productId/photo/:version
+
+Sirve el WebP público de catálogo asociado al UUID y a la versión entregados en `imageUrl`. Una solicitud por la versión vigente devuelve `200 image/webp` con `Cache-Control: public, max-age=3600`. Si falta el archivo o la versión ya cambió, devuelve `404 NOT_FOUND`. Esta ruta publica fotos del catálogo, incluidas las de fichas que pueden estar ocultas del listado. Las imágenes de comprobantes conservan sus rutas privadas.
+
+## GET /api/home-banners
+
+Lista los anuncios de Inicio por `position` ascendente y UUID como desempate. Acepta `limit` de 1 a 100 y `offset` no negativo. Devuelve `{ banners, nextOffset }`. Cada banner incluye `bannerId`, `productId`, `imageAlt`, `imageUrl` y `expectedPriceMinor` (centavos o `null`). Solo aparecen banners habilitados con producto visible y disponible. Si se registró un precio impreso, debe coincidir con el precio actual. Una página puede quedar vacía por ese filtro. El cliente sigue consultando hasta que `nextOffset` sea `null` y resuelve el destino con el catálogo público por UUID.
+
+`GET /api/home-banners/:bannerId/image/:version` entrega WebP para un banner que cumple las mismas condiciones. La versión cambia al reemplazar la imagen. La lista y las imágenes públicas requieren revalidación de caché. La ruta de imagen devuelve 404 para versiones anteriores y anuncios ocultos.
 
 ## GET /api/health
 
@@ -183,7 +199,13 @@ El seguimiento admite 120 consultas por minuto por IP en cada proceso. Al supera
 {"publicId":"PM-DEMO-001","orderStatus":"pending","paymentStatus":"under_review","foodTotalMinor":2800}
 ```
 
-Desde F3-06 (#32), React abre `#/pedido/<token>` con el token del `201`. Al entrar o recargar consulta este GET y muestra el total de comida y los dos estados devueltos por Express. La pantalla permite copiar el enlace privado y muestra «QR de pago pendiente» durante esta fase.
+Desde F3-06 (#32), React abre `#/pedido/<token>` con el token del `201`. Al entrar o recargar consulta este GET y muestra el total de comida y los dos estados devueltos por Express. La pantalla permite copiar el enlace privado. Si el pedido y el pago están en `pending`, el total es mayor que cero y hay una imagen configurada, el GET incluye `paymentQrAvailable: true`.
+
+## GET /api/orders/track/:token/payment-qr
+
+Sirve la imagen del QR de cobro estático de monto abierto al presentar un token válido de un pedido con `orderStatus: pending`, `paymentStatus: pending` y `foodTotalMinor` mayor que cero. Devuelve `200 image/png` con `Cache-Control: no-store`. Si el token es inválido, el pedido ya no admite el pago o la imagen no está disponible, devuelve `404 NOT_FOUND`. La ruta admite 120 consultas por minuto por IP y por proceso.
+
+Define `PAYMENT_QR_FILE` con una ruta privada absoluta o relativa a `backend/`. Express carga al arrancar una imagen JPEG o PNG de una sola página, de hasta 2 MiB y 16 millones de píxeles, y entrega el contenido como PNG. React muestra el total de productos para que el cliente lo ingrese en el banco. El envío se coordina y se paga por separado. La consulta del QR, el pago y la subida del comprobante mantienen la verificación manual en Administración.
 
 ## POST /api/orders/track/:token/receipt
 
@@ -239,6 +261,10 @@ Login admite 30 solicitudes por IP con origen permitido y 5 intentos con campos 
 La respuesta `200 OK` contiene `orders`, `nextOffset` y `attentionCount`. `nextOffset` es `offset + limit` si existe otra página y `null` al final. `attentionCount` cuenta todos los pedidos con pago en `issue` o `refund_pending`, también si la vista, los filtros o el desplazamiento dejan la página vacía. Los adjuntos se ordenan por fecha de subida descendente y UUID ascendente. `notes` puede ser `null`. `delivery` es `null` hasta elegir un método. Luego contiene `method` y `coordinationNotes`. Si un pedido carece de registro de pago, `paymentStatus` es `null` y `receipts` es una lista vacía.
 
 El panel en `#/admin/pedidos` envía las solicitudes con `credentials: "include"`. Permite elegir vista, filtrar por ambos estados, paginar y abrir el adjunto más reciente. El aviso global ofrece accesos a reembolsos en historial e incidencias en ambas vistas. Ante un `401` el panel quita los pedidos y la imagen de pantalla y pide iniciar sesión.
+
+Desde el panel, administración coteja el abono en banca e ingresa el importe y la referencia si está disponible. La verificación usa `/payment`. Iniciar preparación y marcar listo son acciones distintas en `/status`. Para un pedido listo, **Coordinar entrega** guarda el método en `/delivery` y mantiene el pedido en **Listo**. **Despachar** se habilita con un método guardado y **Marcar entregado**, cuando el pedido está en camino.
+
+Cada confirmación actualiza la tarjeta con los campos devueltos por Express. Los rechazos muestran el error y conservan la tarjeta previa. **Actualizar pedidos**, cambiar de vista, filtrar o paginar vuelve a aplicar la consulta a los estados vigentes. Los pedidos entregados aparecen en Historial.
 
 ```json
 {
@@ -332,9 +358,11 @@ Ambos endpoints vuelven a leer los estados si PostgreSQL detecta un conflicto de
 
 Elegir el método conserva el estado del pedido, el estado del pago y el total de productos. El despacho es una acción explícita en `/status`. El costo de envío se informa y coordina manualmente antes del despacho y se paga aparte del QR de productos. La API guarda la nota para administración y registra quién actualizó la coordinación, sin copiar el texto libre a la auditoría.
 
-## POST y PATCH /api/admin/products
+## GET, POST y PATCH /api/admin/products
 
-**Implementado en F4-07 (#48).** Las dos escrituras requieren un origen permitido y una sesión vigente de un administrador activo. Una escritura exitosa registra actividad en la sesión.
+**Implementado en F4-07 (#48) y ampliado para gestionar fichas.** Las tres operaciones requieren una sesión vigente de un administrador activo. Las escrituras también requieren un origen permitido y registran actividad en la sesión.
+
+**Listado.** `GET` usa los mismos parámetros de paginación del catálogo público y devuelve `products`, `nextOffset` y `categories` (arreglo de `{slug, name}`). Incluye productos inactivos y ordena por nombre y UUID. Cada ficha incluye los campos de escritura, `productId` e `imageUrl`.
 
 **Alta.** `POST` exige los cinco campos del ejemplo. Devuelve `201 Created` con los valores guardados y el `productId` (UUID asignado por Express).
 
@@ -342,18 +370,34 @@ Elegir el método conserva el estado del pedido, el estado del pago y el total d
 {"name":"Producto demo","categorySlug":"snacks","priceMinor":1400,"active":true,"available":true}
 ```
 
-**Edición.** `PATCH` exige `productId` (UUID) y al menos uno de los campos del alta. Conserva los campos omitidos y devuelve `200 OK` con el mismo formato del alta. Por ejemplo, `{"productId":"8507c03c-a41e-4451-b32a-21821d56b728","available":false}` marca el producto como agotado. El catálogo público sigue mostrando los productos activos agotados. `active: false` retira el producto del catálogo público con independencia de su disponibilidad.
+**Edición.** `PATCH` exige `productId` (UUID) y al menos un campo editable o una foto. Conserva los campos omitidos y devuelve `200 OK` con el mismo formato del alta. Por ejemplo, `{"productId":"8507c03c-a41e-4451-b32a-21821d56b728","available":false}` marca el producto como agotado. El catálogo público sigue mostrando los productos activos agotados. `active: false` retira el producto del catálogo público con independencia de su disponibilidad.
 
 El nombre debe contener texto, admite hasta 100 caracteres y se guarda sin espacios en los extremos. `categorySlug` debe corresponder al slug exacto de una categoría existente y admite hasta 100 caracteres. `priceMinor` acepta enteros de 0 a 2 147 483 647 en centavos de boliviano. `active` y `available` son booleanos JSON.
+
+`description` (hasta 500 caracteres) e `imageAlt` (hasta 200) son opcionales y admiten `null` para limpiar el texto. La respuesta incluye los dos campos y `imageUrl`, que vale `null` mientras el producto carezca de foto.
+
+**Subida opcional.** Para adjuntar o reemplazar una foto, envía `multipart/form-data` con el objeto serializado como JSON en `product` y un archivo en `photo`. Admite JPG, PNG o WebP fijos de hasta 2 MiB y 16 megapíxeles. Express comprueba el contenido y lo convierte a un WebP de hasta 1280 píxeles por lado. La ficha y la foto se guardan en la misma transacción. Un reemplazo cambia la URL cuando cambia el WebP publicado.
 
 | HTTP | Código | Cuándo aplica |
 | --- | --- | --- |
 | `401` | `ADMIN_SESSION_REQUIRED` | Falta una sesión administrativa válida. |
 | `403` | `ADMIN_ORIGIN_FORBIDDEN` | El origen está ausente o no está autorizado. |
 | `404` | `NOT_FOUND` | El UUID válido de una edición no corresponde a un producto. |
+| `413` | `PAYLOAD_TOO_LARGE` | La foto supera el límite permitido. |
+| `415` | `UNSUPPORTED_MEDIA_TYPE` | La foto es inválida o usa un tipo o dimensiones incompatibles. |
 | `422` | `VALIDATION_ERROR` | El cuerpo incumple el contrato, incluye campos desconocidos o indica una categoría inexistente. |
 
 Para ejecutar la integración, configura `PACHAMOLE_ADMIN_TEST_DATABASE_URL` con una base local descartable y migrada, como `pachamole_test_admin_products`, y ejecuta `pnpm --dir backend exec node --test test/admin-products.test.js`. [Configuración de PostgreSQL local](../../backend/prisma/README.md#autenticación-administrativa).
+
+## GET, POST y PATCH /api/admin/home-banners
+
+Requieren sesión administrativa y usan sus controles de origen y caché. `GET /api/admin/home-banners?limit=20&offset=0` admite la misma paginación y lista también los anuncios desactivados u ocultos. Cada fila añade `position`, `active` y `product` (nombre, precio en centavos, visibilidad y disponibilidad). `imageUrl` apunta a la vista previa autenticada `GET /api/admin/home-banners/:bannerId/image/:version`.
+
+- `POST /api/admin/home-banners` requiere `multipart/form-data` con el objeto JSON en `banner` y una imagen en `image`. Campos requeridos del JSON son `productId` (UUID existente), `imageAlt` (1–200 caracteres), `position` (entero de 1 a 2147483647) y `active` (booleano). `expectedPriceMinor` es opcional y admite `null` o un entero no negativo de hasta 2147483647.
+- `PATCH /api/admin/home-banners/:bannerId` acepta un objeto JSON con los campos que cambian. Usa el mismo multipart para reemplazar la imagen y envía `{}` en `banner` si solo cambia el arte. Desactiva con `{ "active": false }`.
+- Las escrituras devuelven la ficha administrativa con 201 al crear y 200 al editar. Devuelven 404 si falta el anuncio, 413 si la imagen supera 2 MiB, 415 si su contenido no es un JPG, PNG o WebP válido de hasta 16 megapíxeles, y 422 para campos inválidos o producto inexistente. Express convierte la imagen a WebP y guarda el cambio junto con la actividad de la sesión.
+
+El precio impreso sirve para controlar la publicación. El importe de compra lo determina el catálogo.
 
 ## GET /api/slots?date=YYYY-MM-DD
 
@@ -371,21 +415,23 @@ Cada franja cuenta los pedidos persistidos cuyo `requestedFor` cae desde su inic
 
 ### Configuración de franjas
 
-Express lee estas variables al arrancar. Usa los valores predeterminados si están ausentes y rechaza una configuración inválida al iniciar. Todas las instancias deben compartir los mismos valores. El horario diario de 11:00 a 22:00 es la referencia del MVP. Los valores operativos definitivos están pendientes de confirmación.
+Express lee estas variables al arrancar. Usa los valores predeterminados si están ausentes y rechaza una configuración inválida al iniciar. Todas las instancias deben compartir los mismos valores. El horario de referencia es de 11:00 a 19:00 en Bolivia. Con el intervalo predeterminado de 30 minutos, la última franja comienza a las 18:30.
 
 | Variable | Valor inicial | Unidad y regla |
 | --- | --- | --- |
 | `ORDER_OPEN_TIME` | `11:00` | `HH:mm` de Bolivia, inclusive. |
-| `ORDER_CLOSE_TIME` | `22:00` | `HH:mm` de Bolivia, exclusive. Debe ser posterior a la apertura en el mismo día. |
+| `ORDER_CLOSE_TIME` | `19:00` | `HH:mm` de Bolivia, exclusive. Si el valor supera las 19:00, Express aplica las 19:00. El cierre efectivo debe ser posterior a la apertura en el mismo día. |
 | `ORDER_SLOT_INTERVAL_MINUTES` | `30` (provisional) | Minutos enteros entre inicios, de 1 a 1440. |
 | `ORDER_MIN_NOTICE_MINUTES` | `30` (provisional) | Minutos enteros de anticipación, desde 0. |
 | `ORDER_SLOT_CAPACITY` | `5` (provisional) | Pedidos por franja, entero positivo. |
 
-### Integración pendiente en React
+### Integración en Datos de entrega
 
-`Checkout.jsx` aún acepta cualquier minuto con `datetime-local`. Para el selector, usa una fecha de Bolivia para consultar `/api/slots`, limpia la selección al cambiar de fecha y permite elegir únicamente entre las franjas que devuelve la API. Muestra `slots: []` como falta de horarios disponibles. Guarda y envía el `requestedFor` recibido tal cual. Sustituye el ensamblado de la fecha y las reglas de horario fijas de `checkout.js` por la selección devuelta por el servidor.
+`Checkout.jsx` consulta `/api/slots` para la fecha elegida en hora de Bolivia. Cambiar la fecha limpia el horario del borrador. Una respuesta con `slots: []` indica que ese día no tiene horarios disponibles. Antes de abrir la revisión, el formulario consulta de nuevo la fecha y exige que la franja siga disponible. El borrador conserva el `requestedFor` devuelto por Express y lo entrega a la revisión tal cual.
 
-En la revisión del pedido, conserva el estado HTTP y los campos de `error.details` que recibe `services/orders.js`. Si hay un `422` en `requestedFor`, actualiza la lista y pide elegir una franja. Ante un `409`, vuelve a consultar la fecha y pide reselección si la franja desapareció. Si sigue disponible, muestra el error del registro. Una selección diferente inicia otro intento con otra clave. Un reintento cuyo resultado es incierto conserva tanto la clave como el cuerpo original.
+Al editar los datos desde la revisión, el formulario vuelve a consultar las franjas y señala si el horario guardado perdió su cupo. El registro sigue ocurriendo al pulsar «Confirmar pedido» en la revisión, donde Express confirma el cupo de forma transaccional. El reintento de un resultado incierto conserva la clave de idempotencia y el cuerpo original.
+
+La recuperación automática desde la revisión ante un `422` de `requestedFor` o un `409` de cupo queda pendiente. Una selección diferente inicia otro intento con otra clave.
 
 ## GET /api/admin/analytics
 
@@ -399,3 +445,7 @@ En la revisión del pedido, conserva el estado HTTP y los campos de `error.detai
 - Por producto, `productId` es el UUID. `quantity` suma las unidades vendidas y `foodTotalMinor` suma los subtotales históricos de los ítems, incluidos los de productos que ya están inactivos. Ejemplo `{"rows":[{"productId":"8507c03c-a41e-4451-b32a-21821d56b728","quantity":2,"foodTotalMinor":2800}],"nextOffset":null}`.
 
 [Especificación MVP](../product/SPEC_MVP.md) · [Modelo de datos y estados](MODELO_DATOS_ESTADOS.md) · [Línea base de seguridad](../security/BASELINE.md) · [Roadmap](../planning/ROADMAP.md)
+
+## Lectura de fotos y banners durante la transición a Storage
+
+Las rutas, los permisos, el tipo WebP y las cabeceras de caché de las imágenes siguen el contrato de cada endpoint. Cuando existe una referencia Storage verificada y Express está configurado, obtiene el objeto y comprueba su versión. Ante un fallo de lectura sirve el BYTEA de la misma versión desde PostgreSQL. Las subidas y reemplazos desde Administración verifican el WebP en su bucket antes de guardar la nueva versión. Un fallo devuelve `503 MEDIA_STORAGE_UNAVAILABLE` y conserva la ficha anterior. La vista previa administrativa conserva su control de sesión y los banners se almacenan en un bucket privado. [Operación de la copia](../../backend/prisma/README.md#preparar-la-copia-de-fotos-y-banners-a-supabase-storage).

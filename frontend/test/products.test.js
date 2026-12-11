@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { fetchProducts } from '../src/services/products.js'
+import { fetchProducts, productPhotoUrl } from '../src/services/products.js'
 
 const product = {
   productId: '8507c03c-a41e-4451-b32a-21821d56b728',
@@ -27,6 +27,19 @@ test('acepta un catálogo vacío sin cursor', async (context) => {
   context.mock.method(globalThis, 'fetch', async () => Response.json(page))
 
   assert.deepEqual(await fetchProducts(0), page)
+})
+
+test('conserva la ficha publicada por Express y resuelve la foto en la API', async (context) => {
+  const imageUrl = `/api/products/${product.productId}/photo/${'a'.repeat(64)}`
+  const page = {
+    products: [{ ...product, description: 'Ficha oficial', imageAlt: 'Foto del plato', imageUrl }],
+    nextOffset: null,
+  }
+  context.mock.method(globalThis, 'fetch', async () => Response.json(page))
+
+  assert.deepEqual(await fetchProducts(0), page)
+  assert.equal(productPhotoUrl(imageUrl), `http://localhost:3000${imageUrl}`)
+  assert.equal(productPhotoUrl(null), null)
 })
 
 test('usa el mensaje público de un error HTTP de Express', async (context) => {
@@ -59,6 +72,11 @@ test('rechaza un cursor estancado y filas inválidas', async (context) => {
 
   request.mock.mockImplementation(async () => {
     return Response.json({ products: [{ ...product, priceMinor: -1 }], nextOffset: null })
+  })
+  await assert.rejects(fetchProducts(0), error)
+
+  request.mock.mockImplementation(async () => {
+    return Response.json({ products: [{ ...product, category: { name: 'Snacks' } }], nextOffset: null })
   })
   await assert.rejects(fetchProducts(0), error)
 })

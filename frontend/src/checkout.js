@@ -4,58 +4,36 @@ export const emptyCheckoutDraft = {
   universityId: '',
   deliveryReference: '',
   notes: '',
+  deliveryDate: '',
   requestedFor: '',
 }
 
-const laPazClock = new Intl.DateTimeFormat('en', {
+const laPazCalendar = new Intl.DateTimeFormat('en-CA', {
   timeZone: 'America/La_Paz',
-  hour: '2-digit',
-  hourCycle: 'h23',
-  timeZoneName: 'longOffset',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
 })
 
-function clockPart(date, type) {
-  return laPazClock.formatToParts(date).find((part) => part.type === type).value
+export function boliviaDate(now = Date.now()) {
+  return laPazCalendar.format(now)
 }
 
-function isOutsideHours(hour) {
-  return hour < 11 || hour >= 22
+export function isDeliveryDate(value, today) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value) || value < today) return false
+  const date = new Date(`${value}T00:00:00Z`)
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value
 }
 
-export function isOutsideServiceHours(now) {
-  return isOutsideHours(Number(clockPart(now, 'hour')))
-}
+export const unavailableSlotMessage = 'El horario elegido ya no está disponible. Elige otro.'
 
-function validateRequestedFor(value, now) {
-  if (!/^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):[0-5]\d$/.test(value)) {
-    return { error: 'Indica una fecha y hora válidas.' }
-  }
-
-  const calendarDate = new Date(`${value}:00Z`)
-  if (!Number.isFinite(calendarDate.getTime()) || calendarDate.toISOString().slice(0, 16) !== value) {
-    return { error: 'Indica una fecha y hora válidas.' }
-  }
-
-  const offset = clockPart(calendarDate, 'timeZoneName').replace('GMT', '')
-  const requestedFor = `${value}:00${offset}`
-  const requestedAt = Date.parse(requestedFor)
-  if (!Number.isFinite(requestedAt) || requestedAt <= now) {
-    return { error: 'Elige una fecha y hora futuras.' }
-  }
-  if (isOutsideHours(Number(value.slice(11, 13)))) {
-    return { error: 'La hora debe estar entre las 11:00 inclusive y las 22:00 exclusive (hora de Bolivia).' }
-  }
-  return { requestedFor }
-}
-
-export function validateCheckout(draft, universities, cart, now = Date.now()) {
+export function validateCheckout(draft, universities, slots, cart, now = Date.now()) {
   const errors = {}
   const name = draft.name.trim()
   const phone = draft.phone
   const deliveryReference = draft.deliveryReference.trim()
   const notes = draft.notes.trim()
-  const universityId = draft.universityId
-  const schedule = validateRequestedFor(draft.requestedFor, now)
+  const { universityId, deliveryDate, requestedFor } = draft
 
   if (!name || name.length > 100) errors.name = 'Escribe un nombre de hasta 100 caracteres.'
   if (phone.length !== 8 || /\D/.test(phone)) errors.phone = 'Escribe un teléfono de ocho dígitos.'
@@ -66,7 +44,13 @@ export function validateCheckout(draft, universities, cart, now = Date.now()) {
     errors.deliveryReference = 'Escribe una referencia de hasta 200 caracteres.'
   }
   if (notes.length > 500) errors.notes = 'Usa hasta 500 caracteres.'
-  if (schedule.error) errors.requestedFor = schedule.error
+  if (!isDeliveryDate(deliveryDate, boliviaDate(now))) {
+    errors.deliveryDate = 'Elige la fecha de hoy o una fecha futura.'
+  } else if (!requestedFor) {
+    errors.requestedFor = 'Elige un horario disponible.'
+  } else if (!requestedFor.startsWith(`${deliveryDate}T`) || !(Date.parse(requestedFor) > now) || !slots.includes(requestedFor)) {
+    errors.requestedFor = unavailableSlotMessage
+  }
   if (cart.size === 0) errors.items = 'Agrega al menos un producto al carrito.'
 
   if (Object.keys(errors).length > 0) return { errors, order: null }
@@ -78,7 +62,7 @@ export function validateCheckout(draft, universities, cart, now = Date.now()) {
       universityId,
       deliveryReference,
       ...(notes && { notes }),
-      requestedFor: schedule.requestedFor,
+      requestedFor,
       items: Array.from(cart, ([productId, quantity]) => ({ productId, quantity })),
     },
   }

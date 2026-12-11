@@ -68,6 +68,42 @@ Estas rutas se recuperan bajo `public/assets/` del ZIP ajustado. El logo, el fon
 
 `index.html`, `src/index.css` y `src/` declaran 36 rutas de imágenes. Hay 34 que las vistas pueden cargar y dos usadas solo como valores de `heroImage`. Los 49 archivos restantes de `public/` carecen de referencias desde esas vistas. Entre ellos están las 30 capturas `public/assets/aistudio/Captura_de_pantalla_*.png`, los cuatro `image_*.png`, las variantes de producto y los cuatro PDF de Figma (`Men__a46a1258.pdf`, `Inicio__1__ef6ded95.pdf`, `Mask_group_6dc11b36.pdf` y `Frame_46_2_47a2ae28.pdf`). El PDF `Men__a46a1258.pdf` es la referencia visual del menú completo.
 
+## Adaptación de Entregas en el #66
+
+- [`EntregasPage.jsx`](../frontend/src/public-deliveries/EntregasPage.jsx) traduce las tarjetas de `EntregasPage.tsx` a artículos JSX y usa CSS del frontend para la disposición. La ruta `#/entregas` reutiliza el encabezado, el pie, el fondo y las fuentes de Inicio y Menú.
+- Las tarjetas usan las imágenes aportadas de las fachadas de UDI, Univalle y UCEBOL junto con el pin de Diseño. Cada tarjeta conserva su enlace a Google Maps. El aviso de coordinación usa `pacha_cancelado.svg`.
+- La pantalla informa sobre cobertura, coordinación manual y el costo estimado de envío por separado. El checkout conserva la validación de disponibilidad del pedido.
+
+## Adaptación de Nosotros en el #66
+
+- [`NosotrosPage.jsx`](../frontend/src/public-about/NosotrosPage.jsx) conserva los cinco bloques de Diseño y sus textos en el frontend. El CSS coloca las ilustraciones junto al texto en escritorio y encima en móvil. Se reutilizan el logo del sitio y el repartidor de Inicio. Las ilustraciones de Pacha pensando, la encuesta y Pacha con sartén se recuperaron del respaldo.
+- Antes de publicar, confirmar el origen del proyecto en semestres anteriores, la realización de la encuesta y el uso de sus resultados, y el significado de «Pacha» y «mole». El bloque final nombra los tres destinos admitidos.
+
+## Adaptación del carrito en el #66
+
+- [`CartPage.jsx`](../frontend/src/public-cart/CartPage.jsx) lleva las filas, los controles y el resumen de `CartModal.tsx` a un panel en `#/carrito`. El encabezado y el pie públicos enmarcan la página. El CSS conserva el divisor verde, las tarjetas, los controles rojos y el botón verde de Diseño.
+- `EmptyCartPage.tsx` se adapta como una tarjeta vacía en la misma ruta. Comparte la ilustración de Pacha con Nosotros. El enlace «Explorar el Menú» abre `#/menu` y el basurero se recuperó del respaldo ajustado.
+- Las filas usan la foto del catálogo, `summarizeCart` y las acciones del carrito de React. La cantidad mínima es una unidad y el botón del basurero quita la línea. «Finalizar pedido» lleva al checkout existente.
+
+## Adaptación de Datos de entrega en el #66
+
+- [`Checkout.jsx`](../frontend/src/Checkout.jsx) lleva el encabezado del panel, las tarjetas de universidad, el resumen, los iconos y las acciones de `CheckoutModal.tsx` a `#/checkout`. El CSS conserva las fuentes y el fondo públicos y apila los campos en móvil. El pago por QR se muestra como información.
+- Los campos usan el borrador de React y los servicios de universidades y franjas de Express. «Revisar pedido» conserva la separación entre Datos de entrega, revisión y registro. El resumen usa el cálculo del carrito y el aviso de envío separado.
+
+## Adaptación de Revisar pedido en el #66
+
+- [`OrderReview.jsx`](../frontend/src/OrderReview.jsx) reúne Productos, Datos de entrega y Resumen. Reutiliza el panel, las acciones y la tarjeta de resumen de Datos de entrega, las fotos del catálogo y los importes del carrito.
+- «Confirmar pedido» invoca el registro existente con su clave de idempotencia. «Volver a editar» recupera el borrador. Si el resultado del registro es incierto, «Reintentar registro» conserva el intento original.
+
+## Adaptación de Seguimiento en el #66
+
+- [`OrderTracking.jsx`](../frontend/src/OrderTracking.jsx) usa el panel y los controles públicos de Revisar pedido. La cabecera del seguimiento da prioridad al ID público y al total. Dos tarjetas muestran el estado del pedido y el del pago.
+- El enlace privado, la actualización, el comprobante y WhatsApp conservan sus acciones. Express sirve el QR de monto abierto para pedidos pendientes cuando está configurado. El comprobante pasa el pago a revisión y oculta el QR.
+
+## Adaptación de rutas desconocidas en el #66
+
+- [`NotFoundPage.jsx`](../frontend/src/public-home/NotFoundPage.jsx) reutiliza la ilustración de `NotFoundPage.tsx` para mostrar «Error 404» ante un hash público desconocido. «Volver al inicio» mantiene la navegación y el carrito en memoria.
+
 ## Recuperar la versión ejecutable
 
 Los respaldos están en `~/Documentos/Pachamole/tesVale/`. Se conservan la carpeta original, el ZIP original `pachamole-bolivia-2-dic-2026-2-01-05-a-m.zip` y el ZIP de la entrega ajustada `pachamole-bolivia-2-dic-2026-2-01-05-a-m ajustadp.zip`. El ZIP ajustado corresponde a esta copia; contiene `public/assets/` con las rutas anteriores y el lockfile de npm. Si no tienes los ZIP, puedes pedir la entrega ajustada al equipo de Diseño.

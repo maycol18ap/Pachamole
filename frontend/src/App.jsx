@@ -1,108 +1,87 @@
 import { useEffect, useReducer, useRef, useState } from 'react'
 import AdminOrders from './AdminOrders.jsx'
+import AdminProducts from './AdminProducts.jsx'
+import AdminHomeBanners from './AdminHomeBanners.jsx'
 import Checkout from './Checkout.jsx'
 import OrderReview from './OrderReview.jsx'
 import OrderTracking from './OrderTracking.jsx'
-import { cartReducer, formatPrice, summarizeCart } from './cart.js'
+import NosotrosPage from './public-about/NosotrosPage.jsx'
+import CartPage from './public-cart/CartPage.jsx'
+import EntregasPage from './public-deliveries/EntregasPage.jsx'
+import HomePage from './public-home/HomePage.jsx'
+import PublicFooter from './public-home/PublicFooter.jsx'
+import NotFoundPage from './public-home/NotFoundPage.jsx'
+import PublicHeader from './public-menu/PublicHeader.jsx'
+import PublicMenu from './public-menu/PublicMenu.jsx'
+import { cartReducer } from './cart.js'
 import { emptyCheckoutDraft } from './checkout.js'
+import { ABOUT_HASH, CART_HASH, DELIVERIES_HASH, MENU_HASH, isHomeHash } from './public-navigation.js'
 import { createOrderAttempt } from './services/orders.js'
 import { fetchProducts } from './services/products.js'
 import './App.css'
+import './public-menu/public-menu.css'
+import './public-home/public-home.css'
 
-function EmptyCart() {
-  return (
-    <div className="cart-summary">
-      <p role="status">Tu carrito está vacío.</p>
-      <a href="#/">Volver al menú</a>
-    </div>
-  )
-}
+const trackingPrefix = '#/pedido/'
+const adminHashes = ['#/admin/pedidos', '#/admin/productos', '#/admin/publicidad']
 
-function Cart({ products, cart, dispatch }) {
-  const { lines, subtotalMinor } = summarizeCart(products, cart)
+function keepFocusBelowHeader(event) {
+  const { currentTarget, target } = event
+  if (target === currentTarget || target.closest('dialog')) return
+  const header = currentTarget.previousElementSibling
+  if (!header?.matches('.public-header')) return
 
-  return (
-    <>
-      <h1>Carrito</h1>
-
-      {lines.length === 0 ? (
-        <EmptyCart />
-      ) : (
-        <>
-          <ul className="product-list">
-            {lines.map(({ product, quantity, subtotalMinor: lineSubtotalMinor }) => (
-              <li className="product-card" key={product.productId}>
-                <h2>{product.name}</h2>
-                <p>Precio unitario: {formatPrice(product.priceMinor)}</p>
-                <p className="product-price">Subtotal: {formatPrice(lineSubtotalMinor)}</p>
-                {!product.available && <p>Agotado</p>}
-                <div className="cart-controls">
-                  <button
-                    type="button"
-                    aria-label={`Disminuir cantidad de ${product.name}`}
-                    disabled={quantity === 1}
-                    onClick={() => dispatch({ type: 'decrease', productId: product.productId })}
-                  >
-                    −
-                  </button>
-                  <span aria-live="polite">Cantidad: {quantity}</span>
-                  <button
-                    type="button"
-                    aria-label={`Aumentar cantidad de ${product.name}`}
-                    disabled={!product.available}
-                    onClick={() => dispatch({ type: 'add', product })}
-                  >
-                    +
-                  </button>
-                  <button
-                    type="button"
-                    aria-label={`Quitar ${product.name}`}
-                    onClick={() => dispatch({ type: 'remove', productId: product.productId })}
-                  >
-                    Quitar
-                  </button>
-                </div>
-              </li>
-            ))}
-          </ul>
-          <div className="cart-summary">
-            <p className="product-price" aria-live="polite">
-              Subtotal estimado: {formatPrice(subtotalMinor)}
-            </p>
-            <p>El servidor confirmará el subtotal al registrar el pedido.</p>
-            <a className="catalog-button" href="#/checkout">Continuar a los datos de entrega</a>
-          </div>
-        </>
-      )}
-    </>
-  )
+  requestAnimationFrame(() => {
+    if (document.activeElement !== target) return
+    const visibleControl = target.type === 'radio' ? target.closest('label') ?? target : target
+    const distance = visibleControl.getBoundingClientRect().top - header.getBoundingClientRect().bottom
+    if (distance < 6) window.scrollBy(0, distance - 6)
+  })
 }
 
 function App() {
   const [products, setProducts] = useState([])
-  const [nextOffset, setNextOffset] = useState(null)
-  const [requestedOffset, setRequestedOffset] = useState(0)
+  const [nextOffset, setNextOffset] = useState(0)
   const [error, setError] = useState(null)
+  const [searchQuery, setSearchQuery] = useState('')
   const [cart, dispatch] = useReducer(cartReducer, null, () => new Map())
   const [checkoutDraft, setCheckoutDraft] = useState(emptyCheckoutDraft)
   const [review, setReview] = useState(null)
   const [registration, setRegistration] = useState(null)
   const orderAttempt = useRef(null)
   const [hash, setHash] = useState(() => window.location.hash)
-  const isCart = hash === '#/carrito'
+  const previousHash = useRef(hash)
+  const main = useRef(null)
+  const isHome = isHomeHash(hash)
+  const isMenu = hash === MENU_HASH
+  const isDeliveries = hash === DELIVERIES_HASH
+  const isAbout = hash === ABOUT_HASH
+  const isCart = hash === CART_HASH
   const isCheckout = hash === '#/checkout'
   const isReview = hash === '#/revisar-pedido'
-  const trackingPrefix = '#/pedido/'
   const isTracking = hash === '#/pedido' || hash.startsWith(trackingPrefix)
-  const isAdmin = hash === '#/admin/pedidos'
-  const shouldLoadCatalog = !isTracking && !isAdmin
-  const isMenu = !isCart && !isCheckout && !isReview && !isTracking
+  const isAdminProducts = hash === '#/admin/productos'
+  const isAdminHomeBanners = hash === '#/admin/publicidad'
+  const isAdmin = adminHashes.includes(hash)
   const registrationLocked = registration?.pending || registration?.uncertain
-  const isLoading = requestedOffset !== null
+  const showNotFound = !registrationLocked &&
+    ![isHome, isMenu, isDeliveries, isAbout, isCart, isCheckout, isReview, isTracking, isAdmin].some(Boolean)
+  const showCart = isCart && !registrationLocked
+  const showDeliveries = isDeliveries && !registrationLocked
+  const showAbout = isAbout && !registrationLocked
+  const shouldLoadCatalog = (isHome || isMenu) && !registrationLocked
+  let mainClass = 'catalog'
+  if (shouldLoadCatalog) mainClass = isHome ? 'public-home' : 'public-menu'
+  if (showCart) mainClass = 'public-cart'
+  if (isReview || isTracking || showNotFound || (isCheckout && !registrationLocked)) mainClass = 'public-checkout'
+  if (showDeliveries) mainClass = 'public-deliveries'
+  if (showAbout) mainClass = 'public-about'
 
   useEffect(() => {
     function updateRoute() {
-      setHash(window.location.hash)
+      const nextHash = window.location.hash
+      setHash(nextHash)
+      if (!adminHashes.includes(nextHash)) window.scrollTo(0, 0)
     }
 
     window.addEventListener('hashchange', updateRoute)
@@ -110,13 +89,23 @@ function App() {
   }, [])
 
   useEffect(() => {
-    if (!shouldLoadCatalog || requestedOffset === null) return
+    if (previousHash.current === hash) return
+    previousHash.current = hash
+    if (!(isMenu || isCart || isCheckout || isReview || isTracking)) return
+    if (isMenu && document.activeElement?.matches('.public-search input')) return
+
+    const destination = isMenu ? main.current : main.current?.querySelector('h1')
+    destination?.focus({ preventScroll: true })
+  }, [hash, isMenu, isCart, isCheckout, isReview, isTracking])
+
+  useEffect(() => {
+    if (!shouldLoadCatalog || nextOffset === null || error) return
 
     const controller = new AbortController()
 
     async function loadPage() {
       try {
-        const page = await fetchProducts(requestedOffset, controller.signal)
+        const page = await fetchProducts(nextOffset, controller.signal)
         if (controller.signal.aborted) return
 
         setProducts((current) => {
@@ -129,18 +118,20 @@ function App() {
         setNextOffset(page.nextOffset)
       } catch (cause) {
         if (!controller.signal.aborted) setError(cause.message)
-      } finally {
-        if (!controller.signal.aborted) setRequestedOffset(null)
       }
     }
 
     loadPage()
     return () => controller.abort()
-  }, [shouldLoadCatalog, requestedOffset])
+  }, [shouldLoadCatalog, nextOffset, error])
 
-  function requestPage(offset) {
-    setError(null)
-    setRequestedOffset(offset)
+  function searchMenu(query) {
+    setSearchQuery(query)
+    if (query.trim() && hash !== MENU_HASH) window.location.hash = MENU_HASH
+  }
+
+  function scrollHome() {
+    if (isHome) window.scrollTo(0, 0)
   }
 
   function updateCart(action) {
@@ -148,8 +139,16 @@ function App() {
     resetReview()
   }
 
+  function addProduct(product, quantity) {
+    updateCart({ type: quantity === undefined ? 'add' : 'add-many', product, quantity })
+  }
+
   function updateCheckoutDraft(name, value) {
-    setCheckoutDraft((draft) => ({ ...draft, [name]: value }))
+    setCheckoutDraft((draft) => ({
+      ...draft,
+      [name]: value,
+      ...(name === 'deliveryDate' && { requestedFor: '' }),
+    }))
     resetReview()
   }
 
@@ -192,6 +191,8 @@ function App() {
     }
   }
 
+  if (isAdminHomeBanners) return <AdminHomeBanners />
+  if (isAdminProducts) return <AdminProducts />
   if (isAdmin) return <AdminOrders />
 
   let orderScreen
@@ -200,18 +201,14 @@ function App() {
   } else if (registrationLocked && !isReview) {
     orderScreen = (
       <div className="cart-summary">
-        <h1>Registro pendiente de confirmación</h1>
+        <h1 tabIndex={-1}>Registro pendiente de confirmación</h1>
         <a href="#/revisar-pedido">Volver a revisar el pedido</a>
       </div>
     )
   } else if (isCheckout) {
-    orderScreen = cart.size === 0 ? (
-      <>
-        <h1>Datos de entrega</h1>
-        <EmptyCart />
-      </>
-    ) : (
+    orderScreen = (
       <Checkout
+        products={products}
         cart={cart}
         draft={checkoutDraft}
         onDraftChange={updateCheckoutDraft}
@@ -231,70 +228,57 @@ function App() {
   }
 
   return (
-    <div className="catalog">
+    <div className="public-site">
       {!registrationLocked && (
-        <nav className="catalog-nav" aria-label="Menú y carrito">
-          <a href="#/" aria-current={isMenu ? 'page' : undefined}>Menú</a>
-          <a href="#/carrito" aria-current={isCart ? 'page' : undefined}>Carrito</a>
-        </nav>
+        <PublicHeader
+          isHome={isHome}
+          isMenu={isMenu}
+          isDeliveries={isDeliveries}
+          isAbout={isAbout}
+          isCart={isCart}
+          cart={cart}
+          searchQuery={searchQuery}
+          onSearchChange={searchMenu}
+          onHomeClick={scrollHome}
+        />
       )}
 
-      <main>
+      <main
+        ref={main}
+        className={mainClass}
+        tabIndex={-1}
+        aria-labelledby={isMenu && !registrationLocked ? 'public-menu-title' : undefined}
+        onFocus={keepFocusBelowHeader}
+      >
         {orderScreen}
-        {!registrationLocked && isCart && <Cart products={products} cart={cart} dispatch={updateCart} />}
+        {showCart && <CartPage products={products} cart={cart} onChange={updateCart} />}
+        {showDeliveries && <EntregasPage />}
+        {showAbout && <NosotrosPage />}
+        {showNotFound && <NotFoundPage />}
+        {shouldLoadCatalog && isHome && (
+          <HomePage
+            products={products}
+            loading={nextOffset !== null && !error}
+            error={error}
+            onRetry={() => setError(null)}
+            onMenuClick={() => searchMenu('')}
+            onAdd={addProduct}
+          />
+        )}
         {!registrationLocked && isMenu && (
-          <>
-            <h1>Menú Pachamole</h1>
-
-            {requestedOffset === 0 && <p role="status">Cargando catálogo…</p>}
-            {error && nextOffset === null && (
-              <div className="catalog-actions">
-                <p role="alert">{error}</p>
-                <button type="button" onClick={() => requestPage(0)}>Reintentar</button>
-              </div>
-            )}
-            {!isLoading && !error && products.length === 0 && (
-              <p role="status">El catálogo está vacío por el momento.</p>
-            )}
-
-            {products.length > 0 && (
-              <ul className="product-list">
-                {products.map((product) => {
-                  const quantity = cart.get(product.productId)
-
-                  return (
-                    <li className="product-card" key={product.productId}>
-                      <span className="product-category">{product.category.name}</span>
-                      <h2>{product.name}</h2>
-                      <p className="product-price">{formatPrice(product.priceMinor)}</p>
-                      {!product.available && <p>Agotado</p>}
-                      {quantity !== undefined && <p>En el carrito: {quantity}</p>}
-                      <button
-                        type="button"
-                        aria-label={`Agregar ${product.name}`}
-                        disabled={!product.available}
-                        onClick={() => updateCart({ type: 'add', product })}
-                      >
-                        Agregar
-                      </button>
-                    </li>
-                  )
-                })}
-              </ul>
-            )}
-
-            {nextOffset !== null && (
-              <div className="catalog-actions">
-                {error && <p role="alert">{error}</p>}
-                {isLoading && <p role="status">Cargando más productos…</p>}
-                <button type="button" disabled={isLoading} onClick={() => requestPage(nextOffset)}>
-                  {error ? 'Reintentar carga de más productos' : 'Cargar más'}
-                </button>
-              </div>
-            )}
-          </>
+          <PublicMenu
+            products={products}
+            cart={cart}
+            searchQuery={searchQuery}
+            onClearSearch={() => searchMenu('')}
+            loading={nextOffset !== null && !error}
+            error={error}
+            onRetry={() => setError(null)}
+            onAdd={addProduct}
+          />
         )}
       </main>
+      {!registrationLocked && <PublicFooter onHomeClick={scrollHome} />}
     </div>
   )
 }

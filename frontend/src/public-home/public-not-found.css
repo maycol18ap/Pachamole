@@ -1,0 +1,36 @@
+.public-not-found {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  max-width: 640px;
+  margin-inline: auto;
+  padding: clamp(16px, 5vw, 40px) 12px;
+  text-align: center;
+}
+
+.public-not-found h1 {
+  margin: 0;
+  color: var(--public-ink);
+  font: 900 clamp(3rem, 10vw, 4.5rem)/1 var(--public-display);
+  text-transform: uppercase;
+}
+
+.public-not-found p {
+  font: 800 clamp(1.35rem, 5vw, 1.75rem)/1.2 var(--public-display);
+}
+
+.public-not-found img {
+  width: min(100%, 360px);
+  height: auto;
+}
+
+.public-site .public-checkout .public-not-found a.public-action {
+  box-sizing: border-box;
+  border-radius: 999px;
+  padding-inline: 24px;
+  background: #367434;
+}
+
+.public-site .public-checkout .public-not-found a.public-action:hover {
+  background: var(--public-ink);
+}
