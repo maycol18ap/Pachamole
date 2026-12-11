@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { boliviaDate, unavailableSlotMessage, validateCheckout } from '../src/checkout.js'
+import { boliviaDate, emptyCheckoutDraft, unavailableSlotMessage, validateCheckout } from '../src/checkout.js'
 
 const universities = [{ universityId: 'udi', name: 'UDI' }]
 const productId = '8507c03c-a41e-4451-b32a-21821d56b728'
@@ -39,6 +39,12 @@ test('acepta otra franja ofrecida y omite las notas en blanco', () => {
   const { order } = validate({ requestedFor: slots[1], notes: ' ' })
   assert.equal(order.requestedFor, slots[1])
   assert.equal('notes' in order, false)
+})
+
+test('un borrador vacío con productos devuelve errores en cada campo obligatorio y ningún pedido', () => {
+  const result = validateCheckout(emptyCheckoutDraft, universities, [], cart, now)
+  assert.equal(result.order, null)
+  assert.deepEqual(Object.keys(result.errors), ['name', 'phone', 'universityId', 'deliveryReference', 'deliveryDate'])
 })
 
 test('rechaza universidades desconocidas y destinos que no ofrece el catálogo', () => {

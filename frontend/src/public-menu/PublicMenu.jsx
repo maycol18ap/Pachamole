@@ -72,7 +72,7 @@ export default function PublicMenu({
 
   return (
     <>
-      <h1 className="public-visually-hidden">Menú de Pachamole Bolivia</h1>
+      <h1 className="public-visually-hidden" id="public-menu-title">Menú de Pachamole Bolivia</h1>
       {sections.length > 0 && (
         <nav className="public-categories" aria-label="Categorías del menú">
           {sections.map(({ slug, name }) => (
@@ -137,7 +137,10 @@ export default function PublicMenu({
           {error && (
             <>
               <p role="alert">{error}</p>
-              <button className="public-action" type="button" onClick={onRetry}>Reintentar</button>
+              <button className="public-action" type="button" onClick={(event) => {
+                event.currentTarget.closest('main').focus()
+                onRetry()
+              }}>Reintentar</button>
             </>
           )}
         </div>

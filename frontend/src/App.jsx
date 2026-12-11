@@ -25,6 +25,20 @@ import './public-home/public-home.css'
 const trackingPrefix = '#/pedido/'
 const adminHashes = ['#/admin/pedidos', '#/admin/productos', '#/admin/publicidad']
 
+function keepFocusBelowHeader(event) {
+  const { currentTarget, target } = event
+  if (target === currentTarget || target.closest('dialog')) return
+  const header = currentTarget.previousElementSibling
+  if (!header?.matches('.public-header')) return
+
+  requestAnimationFrame(() => {
+    if (document.activeElement !== target) return
+    const visibleControl = target.type === 'radio' ? target.closest('label') ?? target : target
+    const distance = visibleControl.getBoundingClientRect().top - header.getBoundingClientRect().bottom
+    if (distance < 6) window.scrollBy(0, distance - 6)
+  })
+}
+
 function App() {
   const [products, setProducts] = useState([])
   const [nextOffset, setNextOffset] = useState(0)
@@ -36,6 +50,8 @@ function App() {
   const [registration, setRegistration] = useState(null)
   const orderAttempt = useRef(null)
   const [hash, setHash] = useState(() => window.location.hash)
+  const previousHash = useRef(hash)
+  const main = useRef(null)
   const isHome = isHomeHash(hash)
   const isMenu = hash === MENU_HASH
   const isDeliveries = hash === DELIVERIES_HASH
@@ -71,6 +87,16 @@ function App() {
     window.addEventListener('hashchange', updateRoute)
     return () => window.removeEventListener('hashchange', updateRoute)
   }, [])
+
+  useEffect(() => {
+    if (previousHash.current === hash) return
+    previousHash.current = hash
+    if (!(isMenu || isCart || isCheckout || isReview || isTracking)) return
+    if (isMenu && document.activeElement?.matches('.public-search input')) return
+
+    const destination = isMenu ? main.current : main.current?.querySelector('h1')
+    destination?.focus({ preventScroll: true })
+  }, [hash, isMenu, isCart, isCheckout, isReview, isTracking])
 
   useEffect(() => {
     if (!shouldLoadCatalog || nextOffset === null || error) return
@@ -175,7 +201,7 @@ function App() {
   } else if (registrationLocked && !isReview) {
     orderScreen = (
       <div className="cart-summary">
-        <h1>Registro pendiente de confirmación</h1>
+        <h1 tabIndex={-1}>Registro pendiente de confirmación</h1>
         <a href="#/revisar-pedido">Volver a revisar el pedido</a>
       </div>
     )
@@ -217,7 +243,13 @@ function App() {
         />
       )}
 
-      <main className={mainClass}>
+      <main
+        ref={main}
+        className={mainClass}
+        tabIndex={-1}
+        aria-labelledby={isMenu && !registrationLocked ? 'public-menu-title' : undefined}
+        onFocus={keepFocusBelowHeader}
+      >
         {orderScreen}
         {showCart && <CartPage products={products} cart={cart} onChange={updateCart} />}
         {showDeliveries && <EntregasPage />}

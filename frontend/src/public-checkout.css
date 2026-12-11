@@ -134,6 +134,11 @@
   gap: 6px;
 }
 
+.public-checkout-campuses label {
+  position: relative;
+  scroll-margin-block-start: var(--public-header-clearance);
+}
+
 .public-checkout-campuses span,
 .public-checkout-payment {
   display: grid;
@@ -246,6 +251,12 @@
 
 .public-site .public-checkout .public-checkout-actions button:hover:not(:disabled) {
   background: var(--public-ink);
+}
+
+.public-site .public-checkout button:disabled {
+  color: #455544;
+  background: #e4e9e2;
+  cursor: not-allowed;
 }
 
 @media (min-width: 600px) {

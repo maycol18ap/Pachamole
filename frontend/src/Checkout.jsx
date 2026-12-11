@@ -38,6 +38,9 @@ function CheckoutForm({ products, cart, draft, onDraftChange, onValidated }) {
   const [errors, setErrors] = useState({})
   const [checking, setChecking] = useState(false)
   const [today] = useState(boliviaDate)
+  const form = useRef(null)
+  const campusGroup = useRef(null)
+  const focusError = useRef(false)
   const checkRequest = useRef(null)
   const { universities, loading, error } = catalog
   const date = isDeliveryDate(draft.deliveryDate, today) ? draft.deliveryDate : ''
@@ -84,13 +87,27 @@ function CheckoutForm({ products, cart, draft, onDraftChange, onValidated }) {
 
   useEffect(() => () => checkRequest.current?.abort(), [])
 
+  useEffect(() => {
+    if (checking || !focusError.current) return
+    focusError.current = false
+    const field = form.current.querySelector('[aria-invalid="true"]:enabled')
+      ?? (errors.requestedFor ? form.current.elements.deliveryDate : null)
+    if (!field) return
+    field.focus({ preventScroll: true })
+    const visibleControl = field.type === 'radio' ? field.closest('label') : field
+    visibleControl.scrollIntoView({ block: 'nearest' })
+  }, [checking, errors])
+
   function retryUniversities() {
+    campusGroup.current.focus()
     setCatalog({ universities: [], loading: true, error: '' })
     setUniversityAttempt((current) => current + 1)
   }
 
   function retrySlots() {
+    form.current.elements.deliveryDate.focus()
     setAvailability(null)
+    setErrors((current) => ({ ...current, requestedFor: undefined }))
     setSlotAttempt((current) => current + 1)
   }
 
@@ -125,13 +142,21 @@ function CheckoutForm({ products, cart, draft, onDraftChange, onValidated }) {
     return fieldMessage(name) && <small id={`${name}-error`} role="alert">{fieldMessage(name)}</small>
   }
 
+  function showErrors(nextErrors) {
+    focusError.current = true
+    setErrors(nextErrors)
+  }
+
   async function submit(event) {
     event.preventDefault()
     if (checkRequest.current) return
 
     const result = validateCheckout(draft, universities, slots, cart)
-    setErrors(result.errors)
-    if (!result.order) return
+    if (!result.order) {
+      showErrors(result.errors)
+      return
+    }
+    setErrors({})
 
     const controller = new AbortController()
     checkRequest.current = controller
@@ -143,13 +168,14 @@ function CheckoutForm({ products, cart, draft, onDraftChange, onValidated }) {
 
       setAvailability({ date, slots: confirmedSlots })
       const confirmed = validateCheckout(draft, universities, confirmedSlots, cart)
-      setErrors(confirmed.errors)
       if (confirmed.order) {
         const university = universities.find(({ universityId }) => universityId === confirmed.order.universityId)
         onValidated(confirmed.order, university.name)
+      } else {
+        showErrors(confirmed.errors)
       }
     } catch (cause) {
-      if (!controller.signal.aborted) setErrors({ requestedFor: cause.message })
+      if (!controller.signal.aborted) showErrors({ requestedFor: cause.message })
     } finally {
       checkRequest.current = null
       if (!controller.signal.aborted) setChecking(false)
@@ -157,7 +183,7 @@ function CheckoutForm({ products, cart, draft, onDraftChange, onValidated }) {
   }
 
   return (
-    <form className="public-checkout-form" noValidate onSubmit={submit}>
+    <form ref={form} className="public-checkout-form" noValidate onSubmit={submit}>
       <fieldset className="public-checkout-fields" disabled={checking} aria-label="Formulario de entrega">
         <section className="public-checkout-body" aria-labelledby="checkout-customer-title">
           <h2 className="public-checkout-heading" id="checkout-customer-title">
@@ -178,7 +204,7 @@ function CheckoutForm({ products, cart, draft, onDraftChange, onValidated }) {
           </div>
 
           <div className="public-checkout-grid public-checkout-destination">
-            <fieldset className="public-checkout-field">
+            <fieldset ref={campusGroup} className="public-checkout-field" tabIndex={-1}>
               <legend>Punto de entrega universitaria</legend>
               {universities.length > 0 && (
                 <div className="public-checkout-campuses">
@@ -235,7 +261,12 @@ function CheckoutForm({ products, cart, draft, onDraftChange, onValidated }) {
           <div className="public-checkout-grid">
             <div className="public-checkout-field">
               <label htmlFor="deliveryDate">Fecha de entrega</label>
-              <input {...fieldProps('deliveryDate')} type="date" min={today} required />
+              <input
+                {...fieldProps('deliveryDate', date && slots.length === 0
+                  ? ['schedule-help', requestedForError && 'requestedFor-error'].filter(Boolean).join(' ')
+                  : undefined)}
+                type="date" min={today} required
+              />
               {fieldError('deliveryDate')}
             </div>
             <div className="public-checkout-field">
@@ -252,7 +283,9 @@ function CheckoutForm({ products, cart, draft, onDraftChange, onValidated }) {
                   <p role="status">No hay horarios disponibles para esta fecha.</p>
                 )}
               </div>
-              {slotError && <button type="button" onClick={retrySlots}>Reintentar horarios</button>}
+              {currentAvailability && slots.length === 0 && (
+                <button type="button" onClick={retrySlots}>Reintentar horarios</button>
+              )}
               {fieldError('requestedFor')}
             </div>
           </div>
@@ -275,7 +308,7 @@ function CheckoutForm({ products, cart, draft, onDraftChange, onValidated }) {
 export default function Checkout(props) {
   return (
     <div className="public-checkout-panel">
-      <div className="public-checkout-title"><h1>Datos de entrega</h1></div>
+      <div className="public-checkout-title"><h1 tabIndex={-1}>Datos de entrega</h1></div>
       {props.cart.size > 0 ? (
         <CheckoutForm {...props} />
       ) : (
