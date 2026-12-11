@@ -435,9 +435,14 @@ La recuperación automática desde la revisión ante un `422` de `requestedFor` 
 
 ## GET /api/admin/analytics
 
-**Previsto en F7-04**, a partir de los pagos verificados de F4-05. Acceso admin con permiso de analítica. Entrada sin cuerpo. Query `groupBy=university\|product` (por defecto `university`), `limit` y `offset` con los límites del catálogo. Agrupación o paginación inválidas devuelven `422`.
+**Implementado en F7-04 (#71)** a partir de los pagos verificados de F4-05. Requiere una sesión válida de un administrador activo, que es el permiso de acceso del MVP. Devuelve `401 ADMIN_SESSION_REQUIRED` sin una sesión válida. La respuesta incluye `Cache-Control: no-store`.
 
-**Respuesta.** `200 OK` con `rows` y `nextOffset`. Cuenta solo pagos con estado `verified`. Por universidad devuelve, por ejemplo, `{"rows":[{"universityId":"udi","orderCount":1,"foodTotalMinor":2800}],"nextOffset":null}`. Por producto usa `productId`, `quantity` y `foodTotalMinor` calculado desde los subtotales históricos, por ejemplo `{"rows":[{"productId":"8507c03c-a41e-4451-b32a-21821d56b728","quantity":2,"foodTotalMinor":2800}],"nextOffset":null}`.
+**Entrada.** Sin cuerpo. Query `groupBy` admite `university` (por defecto) o `product`. `limit` y `offset` usan las mismas reglas que el catálogo. Los valores inválidos o repetidos devuelven `422 VALIDATION_ERROR`.
+
+**Respuesta.** `200 OK` con `rows` y `nextOffset`. Solo incluye ventas cuyo pago está actualmente en `verified`. Los ingresos cubren productos en centavos de boliviano. La agrupación se pagina por UUID ascendente y `nextOffset` es `null` cuando se llega al final. Una página vacía devuelve `{"rows":[],"nextOffset":null}`.
+
+- Por universidad, `universityId` es el slug público. `orderCount` cuenta los pedidos pagados y `foodTotalMinor` suma sus totales guardados. Ejemplo `{"rows":[{"universityId":"udi","orderCount":1,"foodTotalMinor":2800}],"nextOffset":null}`.
+- Por producto, `productId` es el UUID. `quantity` suma las unidades vendidas y `foodTotalMinor` suma los subtotales históricos de los ítems, incluidos los de productos que ya están inactivos. Ejemplo `{"rows":[{"productId":"8507c03c-a41e-4451-b32a-21821d56b728","quantity":2,"foodTotalMinor":2800}],"nextOffset":null}`.
 
 [Especificación MVP](../product/SPEC_MVP.md) · [Modelo de datos y estados](MODELO_DATOS_ESTADOS.md) · [Línea base de seguridad](../security/BASELINE.md) · [Roadmap](../planning/ROADMAP.md)
 
