@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { AdminLogin } from './AdminOrders.jsx'
+import AdminConsole from './admin/AdminConsole.jsx'
+import AdminLogin from './admin/AdminLogin.jsx'
 import { formatPrice } from './cart.js'
 import { HOME_HASH } from './public-navigation.js'
 import { fetchAdminHomeBanners, fetchAdminProducts, logoutAdmin, saveAdminHomeBanner } from './services/admin.js'
@@ -87,10 +88,12 @@ function BannerEditor({ banner, products, onCancel, onSaved, onSessionEnd }) {
 
   const savedImage = bannerImageUrl(banner.imageUrl, true)
   return (
-    <section aria-labelledby="banner-editor-title">
-      <h2 id="banner-editor-title" ref={heading} tabIndex={-1}>{banner.bannerId ? 'Editar anuncio' : 'Nuevo anuncio'}</h2>
-      <form className="checkout-form" onSubmit={submit}>
-        <div className="checkout-field">
+    <section className="admin-surface admin-editor admin-resource-editor" aria-labelledby="banner-editor-title">
+      <header className="admin-surface-heading">
+        <h2 id="banner-editor-title" ref={heading} tabIndex={-1}>{banner.bannerId ? 'Editar anuncio' : 'Nuevo anuncio'}</h2>
+      </header>
+      <form className="admin-form" onSubmit={submit}>
+        <div className="admin-field">
           <label htmlFor="banner-product">Producto vinculado</label>
           <select id="banner-product" name="productId" defaultValue={banner.productId ?? ''} required>
             <option value="">Elige un producto</option>
@@ -102,31 +105,31 @@ function BannerEditor({ banner, products, onCancel, onSaved, onSessionEnd }) {
           </select>
           <small>Al pulsar el anuncio se abrirá la ficha de este producto.</small>
         </div>
-        {savedImage && <img className="admin-banner-image" src={savedImage} alt={banner.imageAlt} />}
-        <div className="checkout-field">
+        {savedImage && <img className="admin-resource-image" src={savedImage} alt={banner.imageAlt} />}
+        <div className="admin-field">
           <label htmlFor="banner-image">{savedImage ? 'Reemplazar imagen' : 'Imagen'}</label>
           <input id="banner-image" name="image" type="file" accept="image/jpeg,image/png,image/webp" required={!banner.bannerId} aria-describedby="banner-image-help" />
           <small id="banner-image-help">Recomendamos 1440 × 770 px en JPG, PNG o WebP, de hasta 2 MiB.</small>
         </div>
-        <div className="checkout-field">
+        <div className="admin-field">
           <label htmlFor="banner-alt">Texto alternativo</label>
           <input id="banner-alt" name="imageAlt" defaultValue={banner.imageAlt} maxLength={200} required />
           <small>Describe la imagen y cualquier texto importante impreso en ella.</small>
         </div>
-        <div className="checkout-field">
+        <div className="admin-field">
           <label htmlFor="banner-position">Posición en el carrusel</label>
           <input id="banner-position" name="position" type="number" min="1" max="2147483647" step="1" defaultValue={banner.position ?? 1} required />
           <small>Las posiciones más bajas salen primero.</small>
         </div>
-        <div className="checkout-field">
+        <div className="admin-field">
           <label htmlFor="banner-price">Precio impreso en bolivianos (opcional)</label>
           <input id="banner-price" name="expectedPrice" type="number" min="0" max="21474836.47" step="0.01" defaultValue={banner.expectedPriceMinor == null ? '' : banner.expectedPriceMinor / 100} />
           <small>Si la imagen muestra un precio, el anuncio solo se verá mientras coincida con el del catálogo.</small>
         </div>
         <label><input name="active" type="checkbox" defaultChecked={banner.active ?? false} /> Habilitar anuncio</label>
         {error && <p role="alert">{error}</p>}
-        <div className="checkout-actions">
-          <button type="submit" disabled={pending}>{pending ? 'Guardando…' : 'Guardar anuncio'}</button>
+        <div className="admin-console-actions">
+          <button type="submit" className="admin-primary" disabled={pending}>{pending ? 'Guardando…' : 'Guardar anuncio'}</button>
           <button type="button" disabled={pending} onClick={onCancel}>Cancelar edición</button>
         </div>
       </form>
@@ -178,18 +181,12 @@ function BannersPanel({ onSessionEnd }) {
   }
 
   return (
-    <div className="admin-orders">
-      <nav className="checkout-actions" aria-label="Administración">
-        <a href="#/admin/pedidos">Pedidos</a>
-        <a href="#/admin/productos">Productos</a>
-        <a href={HOME_HASH} target="_blank" rel="noopener">Ver Inicio en otra pestaña</a>
-        <button type="button" onClick={endSession} disabled={logout?.pending}>Cerrar sesión</button>
-      </nav>
-      {logout?.error && <p role="alert">{logout.error}</p>}
-      {notice && <p role="status">{notice}</p>}
-      {!current && <p role="status">Consultando anuncios…</p>}
+    <AdminConsole section="banners" logout={logout} onLogout={endSession}
+      actions={<a className="admin-button" href={HOME_HASH} target="_blank" rel="noopener">Ver Inicio en otra pestaña</a>}>
+      {notice && <p className="admin-resource-message" role="status">{notice}</p>}
+      {!current && <p className="admin-resource-message" role="status">Consultando anuncios…</p>}
       {current?.error && (
-        <div className="checkout-actions">
+        <div className="admin-resource-message">
           <p role="alert">{current.error}</p>
           <button type="button" onClick={() => setQuery({ ...query })}>Reintentar</button>
         </div>
@@ -210,26 +207,37 @@ function BannersPanel({ onSessionEnd }) {
               onSessionEnd={onSessionEnd}
             />
           ) : (
-            <div className="checkout-actions">
-              <button type="button" disabled={!current.products.length} onClick={() => { setNotice(''); setEditor({}) }}>Nuevo anuncio</button>
+            <div className="admin-console-actions admin-resource-toolbar">
+              <button type="button" className="admin-primary" disabled={!current.products.length} onClick={() => { setNotice(''); setEditor({}) }}>Nuevo anuncio</button>
               {!current.products.length && <p>Crea un producto para poder vincular un anuncio.</p>}
             </div>
           )}
-          {!page.banners.length && <p role="status">Todavía no hay anuncios.</p>}
-          <ul className="product-list">
-            {page.banners.map((banner) => (
-              <li className="product-card" key={banner.bannerId}>
-                <h2>{banner.product.name}</h2>
-                <img className="admin-banner-image" src={bannerImageUrl(banner.imageUrl, true)} alt={banner.imageAlt} loading="lazy" />
-                <p>Posición {banner.position} · {publicationStatus(banner)}</p>
-                <button type="button" disabled={Boolean(editor)} onClick={() => { setNotice(''); setEditor(banner) }}>
-                  Editar anuncio de {banner.product.name}
-                </button>
-              </li>
-            ))}
-          </ul>
+          {!page.banners.length && <p className="admin-resource-message" role="status">Todavía no hay anuncios.</p>}
+          {page.banners.length > 0 && (
+            <ul className="admin-resource-list" role="list">
+              {page.banners.map((banner) => {
+                const status = publicationStatus(banner)
+                return (
+                  <li className="admin-resource-row" key={banner.bannerId}>
+                    <img className="admin-resource-image" src={bannerImageUrl(banner.imageUrl, true)}
+                      alt={banner.imageAlt} loading="lazy" />
+                    <div className="admin-resource-data">
+                      <h2>{banner.product.name}</h2>
+                      <p>Posición {banner.position}</p>
+                      <span className="admin-badge" data-tone={status === 'Publicado' ? 'success' : banner.active ? 'warning' : undefined}>
+                        {status}
+                      </span>
+                    </div>
+                    <button type="button" disabled={Boolean(editor)} onClick={() => { setNotice(''); setEditor(banner) }}>
+                      Editar anuncio de {banner.product.name}
+                    </button>
+                  </li>
+                )
+              })}
+            </ul>
+          )}
           {(query.offset > 0 || page.nextOffset !== null) && (
-            <nav className="checkout-actions" aria-label="Paginación de anuncios">
+            <nav className="admin-pagination" aria-label="Paginación de anuncios">
               <button type="button" disabled={Boolean(editor) || query.offset === 0}
                 onClick={() => setQuery({ offset: query.offset - pageSize })}>Anterior</button>
               <span>Página {query.offset / pageSize + 1}</span>
@@ -239,7 +247,7 @@ function BannersPanel({ onSessionEnd }) {
           )}
         </>
       )}
-    </div>
+    </AdminConsole>
   )
 }
 
@@ -247,11 +255,9 @@ export default function AdminHomeBanners() {
   const [loginNotice, setLoginNotice] = useState(null)
   const onSessionEnd = useCallback(() => setLoginNotice(loginRequired), [])
 
-  return (
-    <main className="catalog">
-      <h1>Publicidad de Inicio</h1>
-      {loginNotice ? <AdminLogin notice={loginNotice} onLogin={() => setLoginNotice(null)} />
-        : <BannersPanel onSessionEnd={onSessionEnd} />}
-    </main>
-  )
+  if (loginNotice) {
+    return <AdminLogin title="Publicidad de Inicio" notice={loginNotice} onLogin={() => setLoginNotice(null)} />
+  }
+
+  return <BannersPanel onSessionEnd={onSessionEnd} />
 }
