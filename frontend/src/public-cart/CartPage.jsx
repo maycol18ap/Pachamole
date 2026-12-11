@@ -1,3 +1,4 @@
+import { useRef } from 'react'
 import thinking from '../assets/about/pacha_pensando_1d7986a7.svg'
 import trash from '../assets/cart/basurero_0ac9f2fe.svg'
 import { formatPrice, summarizeCart } from '../cart.js'
@@ -5,8 +6,10 @@ import { Availability, ProductImage } from '../public-menu/ProductDetail.jsx'
 import { MENU_HASH } from '../public-navigation.js'
 import './public-cart.css'
 
-function CartLine({ product, quantity, subtotalMinor, onChange }) {
+function CartLine({ product, quantity, subtotalMinor, onChange, onRemove }) {
   const { productId, name, available, description } = product
+  const increaseButton = useRef(null)
+  const removeButton = useRef(null)
 
   return (
     <li className="public-cart-line">
@@ -21,10 +24,16 @@ function CartLine({ product, quantity, subtotalMinor, onChange }) {
           type="button"
           aria-label={`Disminuir cantidad de ${name}`}
           disabled={quantity === 1}
-          onClick={() => onChange({ type: 'decrease', productId })}
+          onClick={(event) => {
+            if (quantity === 2 && document.activeElement === event.currentTarget) {
+              (available ? increaseButton : removeButton).current.focus()
+            }
+            onChange({ type: 'decrease', productId })
+          }}
         >−</button>
         <span>{quantity}</span>
         <button
+          ref={increaseButton}
           type="button"
           aria-label={`Aumentar cantidad de ${name}`}
           disabled={!available}
@@ -34,10 +43,11 @@ function CartLine({ product, quantity, subtotalMinor, onChange }) {
       <div className="public-cart-line-end">
         <span className="public-price">{formatPrice(subtotalMinor)}</span>
         <button
+          ref={removeButton}
           className="public-cart-remove"
           type="button"
           aria-label={`Quitar ${name} del carrito`}
-          onClick={() => onChange({ type: 'remove', productId })}
+          onClick={(event) => onRemove(productId, event.currentTarget)}
         >
           <img src={trash} alt="" />
         </button>
@@ -65,12 +75,23 @@ function CartSummary({ count, subtotalMinor }) {
 }
 
 export default function CartPage({ products, cart, onChange }) {
+  const heading = useRef(null)
   const { lines, subtotalMinor } = summarizeCart(products, cart)
   const count = lines.reduce((total, line) => total + line.quantity, 0)
 
+  function removeLine(productId, button) {
+    if (document.activeElement === button) {
+      const line = button.closest('li')
+      const adjacent = line.nextElementSibling ?? line.previousElementSibling
+      const target = adjacent?.querySelector('.public-cart-remove') ?? heading.current
+      target.focus()
+    }
+    onChange({ type: 'remove', productId })
+  }
+
   return (
     <div className={count > 0 ? 'public-cart-panel' : 'public-cart-content'}>
-      <h1 className="public-cart-title">Productos</h1>
+      <h1 ref={heading} className="public-cart-title" tabIndex={-1}>Productos</h1>
       <span className="public-visually-hidden" role="status">
         {count > 0 ? `${count} ${count === 1 ? 'artículo' : 'artículos'}. Subtotal: ${formatPrice(subtotalMinor)}` : 'Tu carrito está vacío'}
       </span>
@@ -78,7 +99,7 @@ export default function CartPage({ products, cart, onChange }) {
         <>
           <ul className="public-cart-lines">
             {lines.map((line) => (
-              <CartLine key={line.product.productId} {...line} onChange={onChange} />
+              <CartLine key={line.product.productId} {...line} onChange={onChange} onRemove={removeLine} />
             ))}
           </ul>
           <CartSummary count={count} subtotalMinor={subtotalMinor} />

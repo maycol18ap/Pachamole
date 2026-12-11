@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { formatPrice, summarizeCart } from './cart.js'
 import { ProductImage } from './public-menu/ProductDetail.jsx'
 import { CART_HASH } from './public-navigation.js'
@@ -14,7 +14,7 @@ const boliviaDateTime = new Intl.DateTimeFormat('es-BO', {
 function ReviewPanel({ children }) {
   return (
     <div className="public-checkout-panel public-order-review">
-      <div className="public-checkout-title"><h1>Revisar pedido</h1></div>
+      <div className="public-checkout-title"><h1 tabIndex={-1}>Revisar pedido</h1></div>
       {children}
     </div>
   )
@@ -22,7 +22,12 @@ function ReviewPanel({ children }) {
 
 function OrderReview({ products, cart, review, registration, onRegister }) {
   const [now, setNow] = useState(Date.now)
+  const confirmButton = useRef(null)
   const { pending, uncertain, message, details } = registration ?? {}
+
+  useEffect(() => {
+    if (message && document.activeElement === document.body) confirmButton.current?.focus()
+  }, [registration, message])
 
   useEffect(() => {
     if (!review || pending || uncertain) return
@@ -125,7 +130,7 @@ function OrderReview({ products, cart, review, registration, onRegister }) {
       <div className="public-checkout-actions">
         <span className="public-visually-hidden" role="status">{pending && 'Confirmando pedido…'}</span>
         {!pending && !uncertain && <a href="#/checkout">Volver a editar</a>}
-        <button type="button" onClick={onRegister} disabled={pending}>
+        <button ref={confirmButton} type="button" onClick={onRegister} disabled={pending}>
           {pending ? 'Confirmando pedido…' : action}
         </button>
       </div>
