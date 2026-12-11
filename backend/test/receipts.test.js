@@ -188,6 +188,26 @@ test("PostgreSQL persiste el comprobante y respeta los cambios concurrentes del 
     },
   };
   const { directory, upload } = await startReceiptApp(t, appDb);
+  await t.test("rechaza contenido ajeno a una imagen anunciado como PNG sin persistir cambios", async () => {
+    const paymentRecord = () => db.payment.findUniqueOrThrow({
+      where: { orderId: order.id }, include: { receipts: true },
+    });
+    const before = await paymentRecord();
+    assert.equal(before.paymentStatus, "pending");
+    assert.deepEqual(before.receipts, []);
+
+    const executablePrefix = Buffer.concat([Buffer.from("MZ"), Buffer.alloc(62)]);
+    for (const bytes of ["Comprobante ficticio en texto plano.", executablePrefix]) {
+      const response = await upload(bytes, order.trackingToken);
+      assert.equal(response.status, 415);
+      assert.equal(response.headers.get("Cache-Control"), "no-store");
+      assert.equal((await response.json()).error.code, "UNSUPPORTED_MEDIA_TYPE");
+      assert.deepEqual(await paymentRecord(), before);
+      assert.equal(await db.auditEvent.count({ where: { orderId: order.id } }), 0);
+      assert.deepEqual(await readdir(directory), []);
+    }
+  });
+
   const bytes = await fakeImage("png");
   const response = await upload(bytes, order.trackingToken);
   assert.equal(response.status, 201);
