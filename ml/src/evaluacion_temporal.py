@@ -77,16 +77,17 @@ def interpretar_universidad(
     """Genera una interpretación breve del error absoluto y cuadrático por universidad."""
     diff_mae = baseline_mae - modelo_mae
     if diff_mae > 0:
-        comparacion = f"el modelo reduce el MAE en {diff_mae:.2f} pedidos frente al baseline"
+        comparacion = f"El modelo reduce el MAE en {diff_mae:.2f} pedidos frente al baseline."
     elif diff_mae < 0:
-        comparacion = f"el modelo empeora el MAE en {abs(diff_mae):.2f} pedidos frente al baseline"
+        comparacion = f"El modelo empeora el MAE en {abs(diff_mae):.2f} pedidos frente al baseline."
     else:
-        comparacion = "el modelo empata en MAE con el baseline"
+        comparacion = "El modelo empata en MAE con el baseline."
 
-    desvio_extremos = modelo_rmse - modelo_mae
+    diferencia_rmse_mae = modelo_rmse - modelo_mae
     return (
-        f"{universidad}: error promedio de {modelo_mae:.2f} pedidos (MAE) y {modelo_rmse:.2f} (RMSE); "
-        f"{comparacion}, con {desvio_extremos:.2f} de diferencia entre RMSE y MAE por picos horarios."
+        f"{universidad}: MAE de {modelo_mae:.2f} pedidos y RMSE de {modelo_rmse:.2f} pedidos. "
+        f"{comparacion} La diferencia entre RMSE y MAE es de {diferencia_rmse_mae:.2f} pedidos. "
+        "El RMSE da más peso a los errores grandes."
     )
 
 
