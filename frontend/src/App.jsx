@@ -2,6 +2,8 @@ import { useEffect, useReducer, useRef, useState } from 'react'
 import AdminOrders from './AdminOrders.jsx'
 import AdminProducts from './AdminProducts.jsx'
 import AdminHomeBanners from './AdminHomeBanners.jsx'
+import AdminAnalytics from './AdminAnalytics.jsx'
+import { getAdminSection } from './admin/admin-navigation.js'
 import Checkout from './Checkout.jsx'
 import OrderReview from './OrderReview.jsx'
 import OrderTracking from './OrderTracking.jsx'
@@ -23,7 +25,12 @@ import './public-menu/public-menu.css'
 import './public-home/public-home.css'
 
 const trackingPrefix = '#/pedido/'
-const adminHashes = ['#/admin/pedidos', '#/admin/productos', '#/admin/publicidad']
+const adminPages = {
+  orders: AdminOrders,
+  products: AdminProducts,
+  banners: AdminHomeBanners,
+  analytics: AdminAnalytics,
+}
 
 function keepFocusBelowHeader(event) {
   const { currentTarget, target } = event
@@ -60,12 +67,10 @@ function App() {
   const isCheckout = hash === '#/checkout'
   const isReview = hash === '#/revisar-pedido'
   const isTracking = hash === '#/pedido' || hash.startsWith(trackingPrefix)
-  const isAdminProducts = hash === '#/admin/productos'
-  const isAdminHomeBanners = hash === '#/admin/publicidad'
-  const isAdmin = adminHashes.includes(hash)
+  const AdminPage = adminPages[getAdminSection(hash)]
   const registrationLocked = registration?.pending || registration?.uncertain
   const showNotFound = !registrationLocked &&
-    ![isHome, isMenu, isDeliveries, isAbout, isCart, isCheckout, isReview, isTracking, isAdmin].some(Boolean)
+    ![isHome, isMenu, isDeliveries, isAbout, isCart, isCheckout, isReview, isTracking, AdminPage].some(Boolean)
   const showCart = isCart && !registrationLocked
   const showDeliveries = isDeliveries && !registrationLocked
   const showAbout = isAbout && !registrationLocked
@@ -81,7 +86,7 @@ function App() {
     function updateRoute() {
       const nextHash = window.location.hash
       setHash(nextHash)
-      if (!adminHashes.includes(nextHash)) window.scrollTo(0, 0)
+      if (!getAdminSection(nextHash)) window.scrollTo(0, 0)
     }
 
     window.addEventListener('hashchange', updateRoute)
@@ -191,9 +196,7 @@ function App() {
     }
   }
 
-  if (isAdminHomeBanners) return <AdminHomeBanners />
-  if (isAdminProducts) return <AdminProducts />
-  if (isAdmin) return <AdminOrders />
+  if (AdminPage) return <AdminPage />
 
   let orderScreen
   if (isTracking) {

@@ -3,26 +3,11 @@ import AdminConsole from './admin/AdminConsole.jsx'
 import AdminLogin from './admin/AdminLogin.jsx'
 import { formatPrice } from './cart.js'
 import { HOME_HASH } from './public-navigation.js'
-import { fetchAdminHomeBanners, fetchAdminProducts, logoutAdmin, saveAdminHomeBanner } from './services/admin.js'
+import { fetchAdminHomeBanners, fetchAdminProductCatalog, logoutAdmin, saveAdminHomeBanner } from './services/admin.js'
 import { bannerImageUrl } from './services/home-banners.js'
 
 const pageSize = 20
 const loginRequired = 'Inicia sesión para gestionar la publicidad de Inicio.'
-
-async function fetchProductChoices(signal) {
-  const options = []
-  let offset = 0
-  while (offset !== null) {
-    const page = await fetchAdminProducts(100, offset, signal)
-    if (!Array.isArray(page?.products)
-      || (page.nextOffset !== null && (!Number.isSafeInteger(page.nextOffset) || page.nextOffset <= offset))) {
-      throw new Error('No pudimos consultar los productos.')
-    }
-    options.push(...page.products)
-    offset = page.nextOffset
-  }
-  return options
-}
 
 function publicationStatus({ active, product, expectedPriceMinor }) {
   if (!active) return 'Desactivado'
@@ -150,7 +135,7 @@ function BannersPanel({ onSessionEnd }) {
   useEffect(() => {
     const controller = new AbortController()
     const { signal } = controller
-    Promise.all([fetchAdminHomeBanners(pageSize, query.offset, signal), fetchProductChoices(signal)])
+    Promise.all([fetchAdminHomeBanners(pageSize, query.offset, signal), fetchAdminProductCatalog(signal)])
       .then(([page, products]) => {
         if (!signal.aborted) setResult({ query, page, products })
       }).catch((cause) => {

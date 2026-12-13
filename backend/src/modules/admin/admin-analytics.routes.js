@@ -2,6 +2,7 @@ import { PaymentStatus } from "@prisma/client";
 import { Router } from "express";
 import { ValidationError } from "../../middleware/api-errors.js";
 import { readPagination } from "../../middleware/pagination.js";
+import { summarizeSales } from "./admin-analytics-summary.js";
 
 const verifiedOrder = { payment: { is: { paymentStatus: PaymentStatus.verified } } };
 
@@ -49,6 +50,11 @@ async function findProductSales(db, skip, take) {
 
 export function createAdminAnalyticsRouter(db) {
   const router = Router();
+
+  router.get("/summary", async (req, res) => {
+    const { period = "7d" } = req.query;
+    return res.json(await summarizeSales(db, period));
+  });
 
   router.get("/", async (req, res) => {
     const { groupBy = "university" } = req.query;

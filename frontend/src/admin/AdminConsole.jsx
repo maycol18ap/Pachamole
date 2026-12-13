@@ -1,16 +1,11 @@
 import { useEffect, useRef } from 'react'
+import { adminSections } from './admin-navigation.js'
 import './admin-console.css'
-
-const sections = [
-  { id: 'orders', title: 'Cola de pedidos', href: '#/admin/pedidos' },
-  { id: 'products', title: 'Productos', href: '#/admin/productos' },
-  { id: 'banners', title: 'Publicidad de Inicio', href: '#/admin/publicidad' },
-]
 
 function Navigation({ section, onNavigate }) {
   return (
     <nav aria-label="Navegación administrativa" className="admin-console-nav">
-      {sections.map(({ id, title, href }) => (
+      {adminSections.map(({ id, title, href }) => (
         <a key={id} href={href} aria-current={section === id ? 'page' : undefined} onClick={onNavigate}>{title}</a>
       ))}
     </nav>
@@ -51,7 +46,7 @@ function Sidebar({ section, mobileMenu }) {
 export default function AdminConsole({ section, actions, filters, logout, onLogout, disabled, children }) {
   const mobileMenu = useRef(null)
   const heading = useRef(null)
-  const title = sections.find(({ id }) => id === section).title
+  const title = adminSections.find(({ id }) => id === section).title
 
   useEffect(() => {
     heading.current.focus({ preventScroll: true })

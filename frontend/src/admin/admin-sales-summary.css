@@ -1,0 +1,187 @@
+.admin-sales-summary {
+  display: grid;
+  gap: 0.85rem;
+  min-width: 0;
+}
+
+.admin-sales-metrics,
+.admin-sales-breakdown {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+  margin: 0;
+}
+
+.admin-sales-metric,
+.admin-sales-card {
+  padding: clamp(0.7rem, 2vw, 1rem);
+}
+
+.admin-sales-metric dt,
+.admin-sales-previous-value {
+  color: var(--console-muted);
+  font-size: 0.8rem;
+}
+
+.admin-sales-metric dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.admin-sales-metric-value {
+  font-size: clamp(1rem, 2.3vw, 1.45rem);
+  font-weight: 800;
+}
+
+.admin-sales-day-value {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.6rem;
+  margin: 0.25rem 0 0.7rem;
+  color: var(--console-muted);
+}
+
+.admin-sales-day-value strong {
+  color: var(--console-ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.admin-sales-chart-scroll {
+  flex: 1;
+  min-width: 0;
+  overflow-x: auto;
+  padding-bottom: 0.25rem;
+}
+
+.admin-sales-chart {
+  --sales-plot-height: clamp(7rem, 16vw, 11rem);
+  display: flex;
+  align-items: start;
+  gap: 0.5rem;
+}
+
+.admin-sales-axis {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  justify-content: space-between;
+  height: var(--sales-plot-height);
+  color: var(--console-muted);
+  font-size: 0.7rem;
+  line-height: 1;
+  text-align: right;
+}
+
+.admin-sales-plot {
+  display: grid;
+  grid-template-columns: repeat(var(--sales-days), minmax(1.7rem, 1fr));
+  min-width: calc(var(--sales-days) * 1.7rem);
+  margin: 0;
+  padding: 0;
+  background: linear-gradient(to bottom,
+    var(--console-border) 1px, transparent 1px calc(50% - 1px),
+    var(--console-border) calc(50% - 1px) 50%, transparent 50% calc(100% - 1px),
+    var(--console-border) calc(100% - 1px)) top / 100% var(--sales-plot-height) no-repeat;
+  list-style: none;
+}
+
+.admin-sales-plot li {
+  display: grid;
+  grid-template-rows: var(--sales-plot-height) 1.25rem;
+  min-width: 0;
+}
+
+.admin-sales-plot button {
+  display: flex;
+  align-items: end;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.admin-sales-plot button:hover,
+.admin-sales-plot button[aria-pressed="true"] {
+  background: var(--console-selected);
+}
+
+.admin-sales-plot button:focus-visible {
+  outline-offset: -2px;
+}
+
+.admin-sales-plot button span {
+  width: min(70%, 2rem);
+  height: var(--sales-bar);
+  border-radius: 0.2rem 0.2rem 0 0;
+  background: var(--console-control);
+}
+
+.admin-sales-plot button:is(:hover, [aria-pressed="true"]) span {
+  background: var(--console-primary);
+}
+
+.admin-sales-tick {
+  align-self: end;
+  color: var(--console-muted);
+  font-size: 0.7rem;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.admin-sales-universities,
+.admin-sales-products {
+  display: grid;
+  gap: 0.65rem;
+  margin: 0.65rem 0 0;
+}
+
+.admin-sales-universities {
+  padding: 0;
+  list-style: none;
+}
+
+.admin-sales-products {
+  padding-inline-start: 1.3rem;
+}
+
+.admin-sales-products li::marker {
+  color: var(--console-muted);
+}
+
+.admin-sales-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.15rem 0.65rem;
+}
+
+.admin-sales-row strong {
+  font-variant-numeric: tabular-nums;
+}
+
+.admin-sales-track {
+  height: 0.45rem;
+  margin-top: 0.2rem;
+  border-radius: 0.3rem;
+  background: var(--console-selected);
+}
+
+.admin-sales-track span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--console-primary);
+}
+
+@media (min-width: 40rem) {
+  .admin-sales-metrics {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 39.99rem) {
+  .admin-sales-breakdown {
+    grid-template-columns: 1fr;
+  }
+}

@@ -44,6 +44,16 @@ Exporta las imágenes en **1440 × 770 px** y deja margen alrededor del texto y 
 
 Inicio muestra los anuncios en el orden en que Express devuelve las páginas de publicidad. Al pulsar un anuncio, el diálogo muestra un estado de carga si su ficha aún no ha llegado en el catálogo, con opción de reintentar si falla la consulta.
 
+## Estadísticas administrativas
+
+Entra a la cola de pedidos desde `#/admin/` e inicia sesión. Abre **Estadísticas** en la barra lateral o desde `#/admin/estadisticas`. **Por universidad** muestra pedidos e ingresos y **Por producto** muestra unidades e ingresos. Ambas pestañas consultan ventas con pago verificado y muestran los importes en bolivianos. El catálogo administrativo aporta nombres de productos activos e inactivos. Si falta la ficha, la fila muestra `Producto (<ID>)`.
+
+El selector **Período del resumen** abre en **Últimos 7 días**. Cambia a **Hoy** o **Últimos 30 días** y compara ingresos, pedidos, unidades y ticket promedio con el intervalo anterior. Pulsa una barra de ingresos por día para consultar su importe. El resumen usa la fecha de verificación en el calendario boliviano. [Contrato del resumen](../docs/architecture/API_CONTRATO.md#get-apiadminanalyticssummary)
+
+En una base de prueba con ventas verificadas, comprueba que las tablas históricas sigan disponibles al cambiar el período. Con más de 20 grupos en una pestaña, pulsa **Siguiente** y **Anterior** para recorrer las páginas. Simula errores de consulta y usa **Reintentar resumen** o **Reintentar** en las tablas. Si la sesión venció, la pantalla pide iniciar sesión de nuevo. [Contrato de analítica del #71](../docs/architecture/API_CONTRATO.md#get-apiadminanalytics)
+
+En **Simulación de demanda**, selecciona UDI, Univalle o UCEBOL para comparar las tres series y ver las métricas de esa universidad. Usa **Hora consultada** para inspeccionar los valores de una hora. React carga el JSON estático al abrir la pestaña y Python se usa al regenerar el archivo. [Comando de exportación](../ml/README.md#exportación-para-estadísticas)
+
 ## Comprobación manual
 
 - Abre `#/` y `#/menu` directamente y comprueba que muestran Inicio y Menú. Desde Inicio, pulsa «Ver menú», añade un producto y entra a Carrito. Vuelve a Inicio con el encabezado o el logo del pie. Comprueba que siga el contador y que Atrás y Adelante del navegador conserven la cantidad.
