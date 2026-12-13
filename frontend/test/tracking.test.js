@@ -21,7 +21,7 @@ test('consulta por token, conserva ambos estados de Express y usa los campos per
   assert.deepEqual(await fetchTrackedOrder(token, signal), order)
   assert.equal(request.mock.callCount(), 1)
   const [url, options] = request.mock.calls[0].arguments
-  assert.ok(url === `http://localhost:3000/api/orders/track/${token}`, 'Debe consultar por el token recibido')
+  assert.ok(url === `/api/orders/track/${token}`, 'Debe consultar por el token recibido')
   assert.deepEqual(options, { headers: { Accept: 'application/json' }, signal })
 })
 
@@ -41,7 +41,7 @@ test('conserva la disponibilidad opcional del QR y construye la ruta del pedido'
   context.mock.method(globalThis, 'fetch', async () => Response.json(pendingOrder))
 
   assert.deepEqual(await fetchTrackedOrder(token), pendingOrder)
-  assert.ok(paymentQrUrl(token) === `http://localhost:3000/api/orders/track/${token}/payment-qr`)
+  assert.ok(paymentQrUrl(token) === `/api/orders/track/${token}/payment-qr`)
 })
 
 test('devuelve un error local si falla la conexión o la respuesta no trae el total esperado', async (context) => {
@@ -68,7 +68,7 @@ test('envía el comprobante como multipart y devuelve los estados del 201', asyn
   assert.deepEqual(await uploadOrderReceipt(token, file, signal), statuses)
   assert.equal(request.mock.callCount(), 1)
   const [url, options] = request.mock.calls[0].arguments
-  assert.ok(url === `http://localhost:3000/api/orders/track/${token}/receipt`, 'Debe subir por el token recibido')
+  assert.ok(url === `/api/orders/track/${token}/receipt`, 'Debe subir por el token recibido')
   assert.equal(options.method, 'POST')
   assert.deepEqual(options.headers, { Accept: 'application/json' })
   assert.equal(options.signal, signal)

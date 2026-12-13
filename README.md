@@ -140,7 +140,50 @@ cat backend/package.json
 
 Si todavía no se ha conectado la web a la API, ver la pantalla inicial de Vite es un resultado normal.
 
-Para aplicar la migración inicial en PostgreSQL local o configurar las conexiones previstas para Vercel y Supabase, consulta la [guía de Prisma](backend/prisma/README.md).
+Para configurar PostgreSQL local o las conexiones de Supabase, consulta la [guía de Prisma](backend/prisma/README.md).
+
+## Piloto en Railway con un solo servicio Node
+
+Usa Railpack y la raíz del repositorio (`/`) como directorio del servicio.
+En los ajustes de Railway, usa `pnpm run build` para compilar y
+`pnpm start` para arrancar. Configura el healthcheck en `/api/health`.
+Express escucha en `0.0.0.0` con el `PORT` de Railway y sirve `frontend/dist`
+y `/api` en el mismo dominio. Las rutas de React, como `/#/admin/pedidos`,
+usan el fragmento `#`. Una ruta inexistente bajo `/api` devuelve `404` JSON.
+[Comandos de Railway](https://docs.railway.com/builds/build-and-start-commands) · [Healthchecks de Railway](https://docs.railway.com/deployments/healthchecks)
+
+| Variable del servicio | Valor o propósito |
+| --- | --- |
+| `NODE_ENV` | `production`. |
+| `RAILPACK_PRUNE_DEPS` | `false`, para conservar el cliente Prisma generado por el build dentro de `node_modules`. |
+| `ADMIN_ORIGIN` | Origen HTTPS exacto del dominio de Pachamole, sin barra final. |
+| `DATABASE_URL` | Conexión privada de la aplicación al PostgreSQL del Supabase existente, al esquema `pachamole`. |
+| `DIRECT_URL` | Conexión directa o pooler de sesión, reservada para la operación de migraciones. |
+| `VITE_API_BASE_URL` | Déjala sin definir al compilar para usar el mismo origen. Si se define, Vite incorpora el valor público al build. En `vite dev`, el fallback sigue siendo `http://localhost:3000`. |
+
+El build genera Prisma Client y compila Vite. La preparación del esquema
+en Supabase y la publicación se realizan por separado. El healthcheck
+comprueba la disponibilidad HTTP de Express. Si el piloto recibe comprobantes,
+configura almacenamiento privado persistente para `RECEIPT_STORAGE_DIR`.
+[Configuración Node de Railpack](https://railpack.com/languages/node/) · [Checklist de despliegue y recuperación](docs/planning/ejecuciones/F8-04.md)
+
+Para reproducir el servicio en local, deja `VITE_API_BASE_URL` sin definir
+en el entorno y en los archivos `.env*` de Vite. Configura el backend con
+PostgreSQL local descartable. [Guía de Prisma](backend/prisma/README.md)
+
+```bash
+pnpm install --frozen-lockfile
+pnpm run build
+NODE_ENV=production PORT=3100 ADMIN_ORIGIN=http://localhost:3100 pnpm start
+```
+
+Abre `http://localhost:3100/` y `http://localhost:3100/#/admin/pedidos`.
+En otra terminal, comprueba los códigos `200` y `404` y los cuerpos JSON.
+
+```bash
+curl -i http://localhost:3100/api/health
+curl -i http://localhost:3100/api/no-existe
+```
 
 ## Flujo de pedido objetivo
 

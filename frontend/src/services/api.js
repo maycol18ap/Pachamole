@@ -1,4 +1,5 @@
-export const apiBaseUrl = (import.meta.env?.VITE_API_BASE_URL || 'http://localhost:3000').replace(/\/+$/, '')
+const defaultApiBaseUrl = import.meta.env?.DEV ? 'http://localhost:3000' : ''
+export const apiBaseUrl = (import.meta.env?.VITE_API_BASE_URL || defaultApiBaseUrl).replace(/\/+$/, '')
 
 export function publicErrorMessage(body, fallbackMessage) {
   const message = body?.error?.message

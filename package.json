@@ -1,6 +1,10 @@
 {
   "name": "pachamole",
   "private": true,
+  "scripts": {
+    "build": "pnpm --dir backend db:generate && pnpm --dir frontend build",
+    "start": "pnpm --dir backend start"
+  },
   "engines": {
     "node": "22.23.1",
     "pnpm": "12.14.0"

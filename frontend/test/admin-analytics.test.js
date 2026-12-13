@@ -24,7 +24,7 @@ test('consulta cada agrupación y envía el nextOffset de Express con la sesión
   assert.deepEqual(request.mock.calls.map(({ arguments: [url, options] }) => {
     assert.equal(options.credentials, 'include')
     assert.equal(options.signal, signal)
-    const { pathname, searchParams } = new URL(url)
+    const { pathname, searchParams } = new URL(url, 'https://pachamole.example.test')
     assert.equal(pathname, '/api/admin/analytics')
     return Object.fromEntries(searchParams)
   }), [
@@ -57,8 +57,8 @@ test('el resumen pide el período con la sesión administrativa y propaga un fal
   const request = context.mock.method(globalThis, 'fetch', async () => Response.json(summary))
   assert.deepEqual(await fetchAdminAnalyticsSummary('today', signal), summary)
   const [url, options] = request.mock.calls[0].arguments
-  assert.equal(new URL(url).pathname, '/api/admin/analytics/summary')
-  assert.equal(new URL(url).search, '?period=today')
+  assert.equal(new URL(url, 'https://pachamole.example.test').pathname, '/api/admin/analytics/summary')
+  assert.equal(new URL(url, 'https://pachamole.example.test').search, '?period=today')
   assert.deepEqual(options, { credentials: 'include', signal })
 
   request.mock.mockImplementationOnce(async () => Response.json({ error: { message: 'Error temporal.' } }, { status: 503 }))
@@ -73,7 +73,7 @@ test('el catálogo administrativo recorre las páginas e incluye productos inact
   assert.deepEqual(await fetchAdminProductCatalog(), [inactiveProduct])
   assert.deepEqual(request.mock.calls.map(({ arguments: [url, options] }) => {
     assert.equal(options.credentials, 'include')
-    const { pathname, searchParams } = new URL(url)
+    const { pathname, searchParams } = new URL(url, 'https://pachamole.example.test')
     assert.equal(pathname, '/api/admin/products')
     return searchParams.get('offset')
   }), ['0', '100'])

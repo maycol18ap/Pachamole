@@ -40,7 +40,7 @@ test('preparar el intento no envía, bloquea el doble clic y consume el intento 
   assert.equal(submit(), null)
   assert.equal(fetch.mock.callCount(), 1)
   const [url, request] = fetch.mock.calls[0].arguments
-  assert.equal(url, 'http://localhost:3000/api/orders')
+  assert.equal(url, '/api/orders')
   assert.equal(request.method, 'POST')
   assert.equal(request.headers['Content-Type'], 'application/json')
   assert.match(request.headers['Idempotency-Key'], /^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/)

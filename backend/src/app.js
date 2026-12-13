@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import express from "express";
 import cors from "cors";
 import healthRouter from "./modules/health/health.routes.js";
@@ -12,6 +13,7 @@ import { prisma } from "./config/prisma.js";
 import { getConfiguredMediaStorage } from "./modules/media/supabase-media-storage.js";
 
 export const JSON_BODY_LIMIT = 100 * 1024;
+const frontendDist = fileURLToPath(new URL("../../frontend/dist/", import.meta.url));
 
 export function createApp(apiRouter, database = prisma, adminOptions, mediaStorage = getConfiguredMediaStorage(process.env)) {
   const app = express();
@@ -33,6 +35,7 @@ export function createApp(apiRouter, database = prisma, adminOptions, mediaStora
     app.use("/api", apiRouter);
   }
   app.use("/api", handleApiNotFound);
+  app.use(express.static(frontendDist));
   app.use(handleApiError);
   return app;
 }

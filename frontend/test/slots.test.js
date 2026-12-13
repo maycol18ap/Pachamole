@@ -12,7 +12,7 @@ test('consulta la fecha y conserva el valor de Express incluido el desfase', asy
 
   assert.deepEqual(await fetchSlots(date, signal), [requestedFor])
   assert.deepEqual(fetch.mock.calls[0].arguments, [
-    'http://localhost:3000/api/slots?date=2026-12-12',
+    '/api/slots?date=2026-12-12',
     { headers: { Accept: 'application/json' }, signal },
   ])
 

@@ -17,6 +17,6 @@ test("el proceso de arranque rechaza un PORT inválido antes de escuchar", () =>
     assert.ifError(result.error);
     assert.equal(result.status, 1, input);
     assert.match(result.stderr, /PORT inválido.*entero decimal entre 1 y 65535/, input);
-    assert.doesNotMatch(result.stdout, /API disponible/, input);
+    assert.doesNotMatch(result.stdout, /Pachamole disponible/, input);
   }
 });
