@@ -1,15 +1,10 @@
+import { BOLIVIA_TIME_ZONE, boliviaDate, boliviaDayStart } from "../../bolivia-calendar.js";
 import { ValidationError } from "../../middleware/api-errors.js";
 import { isCalendarDate } from "../../middleware/validation.js";
 
-export const ORDER_TIME_ZONE = "America/La_Paz";
+export const ORDER_TIME_ZONE = BOLIVIA_TIME_ZONE;
 const minute = 60_000;
 const latestCloseTime = 19 * 60 * minute;
-const calendarDate = new Intl.DateTimeFormat("en-CA", {
-  timeZone: ORDER_TIME_ZONE, year: "numeric", month: "2-digit", day: "2-digit",
-});
-const offsetFormatter = new Intl.DateTimeFormat("en", {
-  timeZone: ORDER_TIME_ZONE, timeZoneName: "longOffset",
-});
 
 function readTime(value, name) {
   if (value.length !== 5 || !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value)) {
@@ -46,9 +41,7 @@ export function createOrderSchedule(env = process.env) {
   const capacity = readInteger(env.ORDER_SLOT_CAPACITY ?? "5", "ORDER_SLOT_CAPACITY", 1);
 
   function businessDay(date) {
-    const offset = offsetFormatter.formatToParts(new Date(`${date}T12:00:00Z`))
-      .find(({ type }) => type === "timeZoneName").value.slice(3);
-    const midnight = Date.parse(`${date}T00:00:00${offset}`);
+    const { midnight, offset } = boliviaDayStart(date);
     return { midnight, offset, opensAt: midnight + openTime, closesAt: midnight + closeTime };
   }
 
@@ -58,7 +51,7 @@ export function createOrderSchedule(env = process.env) {
 
   function requireSlot(requestedFor, now) {
     const start = requestedFor.getTime();
-    const date = hasNotice(start, now) ? calendarDate.format(requestedFor) : null;
+    const date = hasNotice(start, now) ? boliviaDate(requestedFor) : null;
     if (isCalendarDate(date)) {
       const { opensAt, closesAt } = businessDay(date);
       if (start >= opensAt && start < closesAt && (start - opensAt) % interval === 0) {
@@ -74,7 +67,7 @@ export function createOrderSchedule(env = process.env) {
     if (!isCalendarDate(date)) {
       throw new ValidationError([{ field: "date", message: "Indica una fecha válida en formato YYYY-MM-DD." }]);
     }
-    if (date < calendarDate.format(new Date(now))) return [];
+    if (date < boliviaDate(new Date(now))) return [];
 
     const { midnight, offset, opensAt, closesAt } = businessDay(date);
     const starts = [];

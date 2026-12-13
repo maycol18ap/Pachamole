@@ -28,6 +28,18 @@ El generador escribe [`ml/data/synthetic/demand_data.csv`](data/synthetic/demand
 
 La evaluación compara Ridge con el volumen observado la hora anterior en la misma universidad. El [informe](reports/informe_f7_03.md) recoge las métricas de ambas configuraciones de `alpha`.
 
+## Exportación para Estadísticas
+
+Desde la raíz, con el mismo entorno Python del informe, ejecuta:
+
+```bash
+python -m ml.src.exportar_simulacion
+```
+
+El comando genera [`frontend/src/admin/demand-simulation.json`](../frontend/src/admin/demand-simulation.json). Usa el generador con semilla `42`, el corte temporal 80/20 y `alpha=1`, la configuración principal del informe. La exportación calcula las predicciones con el mismo evaluador y genera el conjunto sintético en memoria.
+
+El JSON contiene las 300 filas del tramo de prueba, ordenadas por hora y universidad, con fecha ISO 8601 en hora de Bolivia, conteo observado y predicciones del baseline y Ridge. Incluye MAE y RMSE globales y por universidad. Las predicciones decimales y las métricas se redondean a diez decimales en el archivo. La prueba de exportación recalcula los errores usando esas filas y los compara con la evaluación de F7.
+
 ## Columnas del CSV
 
 | Columna | Descripción |

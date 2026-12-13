@@ -59,6 +59,45 @@ export async function fetchAdminProducts(limit, offset, signal) {
   return response.json().catch(() => { throw new Error(message) })
 }
 
+export async function fetchAdminProductCatalog(signal) {
+  const products = []
+  let offset = 0
+  while (offset !== null) {
+    const page = await fetchAdminProducts(100, offset, signal)
+    if (!Array.isArray(page?.products)
+      || (page.nextOffset !== null && (!Number.isSafeInteger(page.nextOffset) || page.nextOffset <= offset))) {
+      throw new Error('No pudimos consultar los productos.')
+    }
+    products.push(...page.products)
+    offset = page.nextOffset
+  }
+  return products
+}
+
+export async function fetchAdminAnalytics({ groupBy, limit, offset }, signal) {
+  const query = new URLSearchParams({ groupBy, limit, offset })
+  const message = 'No pudimos consultar las estadísticas. Inténtalo de nuevo.'
+  const response = await request(`/analytics?${query}`, { signal }, message)
+  const page = await response.json().catch(() => null)
+  if (!Array.isArray(page?.rows)
+    || (page.nextOffset !== null && (!Number.isSafeInteger(page.nextOffset) || page.nextOffset <= offset))) {
+    throw new Error(message)
+  }
+  return page
+}
+
+export async function fetchAdminAnalyticsSummary(period, signal) {
+  const query = new URLSearchParams({ period })
+  const message = 'No pudimos consultar el resumen de ventas. Inténtalo de nuevo.'
+  const response = await request(`/analytics/summary?${query}`, { signal }, message)
+  const summary = await response.json().catch(() => null)
+  if (!summary?.current?.totals || !summary?.previous?.totals || !summary?.daily?.length
+    || !Array.isArray(summary.daily) || !Array.isArray(summary.universities) || !Array.isArray(summary.topProducts)) {
+    throw new Error(message)
+  }
+  return summary
+}
+
 export async function saveAdminProduct(product, photo, signal) {
   const method = product.productId ? 'PATCH' : 'POST'
   const message = 'No pudimos guardar el producto. Inténtalo de nuevo.'

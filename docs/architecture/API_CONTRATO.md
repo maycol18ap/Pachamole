@@ -444,6 +444,41 @@ La recuperación automática desde la revisión ante un `422` de `requestedFor` 
 - Por universidad, `universityId` es el slug público. `orderCount` cuenta los pedidos pagados y `foodTotalMinor` suma sus totales guardados. Ejemplo `{"rows":[{"universityId":"udi","orderCount":1,"foodTotalMinor":2800}],"nextOffset":null}`.
 - Por producto, `productId` es el UUID. `quantity` suma las unidades vendidas y `foodTotalMinor` suma los subtotales históricos de los ítems, incluidos los de productos que ya están inactivos. Ejemplo `{"rows":[{"productId":"8507c03c-a41e-4451-b32a-21821d56b728","quantity":2,"foodTotalMinor":2800}],"nextOffset":null}`.
 
+## GET /api/admin/analytics/summary
+
+Requiere una sesión administrativa vigente. Devuelve `401 ADMIN_SESSION_REQUIRED` si no hay sesión válida y `Cache-Control: no-store` en las respuestas.
+
+**Entrada.** Sin cuerpo. Query `period` admite `today`, `7d` (predeterminado) o `30d`. Un valor inválido o repetido devuelve `422 VALIDATION_ERROR` con `error.details[].field` igual a `period`.
+
+Los intervalos usan el calendario de `America/La_Paz`. El período actual incluye hoy y los días anteriores necesarios para completar su duración. El anterior abarca la misma cantidad de días calendario y termina justo antes del inicio del actual. Los límites se aplican desde la medianoche local inicial inclusiva hasta la medianoche posterior a la última fecha, exclusiva. La pertenencia al período se determina con `payments.verified_at`, la fecha y hora en que administración confirmó el abono. El cálculo incluye únicamente pagos cuyo estado actual es `verified`.
+
+**Respuesta.** `200 OK`. Los ingresos cubren los productos en centavos de boliviano. El resumen cubre todos los pedidos del intervalo y se obtiene de una única instantánea de PostgreSQL. Las tablas históricas conservan la ruta y paginación del #71.
+
+- `current` y `previous` contienen `startDate` y `endDate` como fechas calendario inclusivas `YYYY-MM-DD`, y `totals` con `foodTotalMinor`, `orderCount`, `quantity` y `averageTicketMinor`. El ticket promedio divide el total histórico de comida entre la cantidad de pedidos y redondea al centavo más cercano. Los cuatro totales valen `0` cuando no hay ventas.
+- `daily` contiene un elemento `{date, foodTotalMinor}` por cada fecha del período actual, en orden ascendente. Incluye los días sin ventas con importe `0`.
+- `universities` contiene `{universityId, name, foodTotalMinor, orderCount, quantity}` por universidad con ventas en el período actual. `universityId` es el slug público. Se ordena por ingresos descendentes y luego por slug ascendente.
+- `topProducts` contiene hasta cinco elementos `{productId, name, quantity, foodTotalMinor}` del período actual. Ordena por unidades descendentes y luego por UUID ascendente. Usa cantidades y subtotales históricos e incluye productos inactivos. `name` viene del catálogo actual y puede ser `null` si no se resuelve la ficha.
+
+```json
+{
+  "period": "today",
+  "timeZone": "America/La_Paz",
+  "current": {
+    "startDate": "2026-12-11",
+    "endDate": "2026-12-11",
+    "totals": { "foodTotalMinor": 2800, "orderCount": 1, "quantity": 2, "averageTicketMinor": 2800 }
+  },
+  "previous": {
+    "startDate": "2026-12-10",
+    "endDate": "2026-12-10",
+    "totals": { "foodTotalMinor": 0, "orderCount": 0, "quantity": 0, "averageTicketMinor": 0 }
+  },
+  "daily": [{ "date": "2026-12-11", "foodTotalMinor": 2800 }],
+  "universities": [{ "universityId": "udi", "name": "UDI", "foodTotalMinor": 2800, "orderCount": 1, "quantity": 2 }],
+  "topProducts": [{ "productId": "8507c03c-a41e-4451-b32a-21821d56b728", "name": "Producto demo", "quantity": 2, "foodTotalMinor": 2800 }]
+}
+```
+
 [Especificación MVP](../product/SPEC_MVP.md) · [Modelo de datos y estados](MODELO_DATOS_ESTADOS.md) · [Línea base de seguridad](../security/BASELINE.md) · [Roadmap](../planning/ROADMAP.md)
 
 ## Lectura de fotos y banners durante la transición a Storage

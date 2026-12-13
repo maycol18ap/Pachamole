@@ -12,6 +12,8 @@ from sklearn.preprocessing import OneHotEncoder, StandardScaler
 
 BASE_DIR = Path(__file__).resolve().parents[1]
 DEFAULT_DATA_PATH = BASE_DIR / "data" / "synthetic" / "demand_data.csv"
+DEFAULT_TRAIN_RATIO = 0.8
+DEFAULT_ALPHA = 1.0
 
 TARGET_COL = "volumen_pedidos"
 LAG_COL = "lag_1_pedidos"
@@ -36,7 +38,7 @@ def preparar_datos_temporales(df: pd.DataFrame) -> pd.DataFrame:
 
 def dividir_temporalmente(
     df_preparado: pd.DataFrame,
-    train_ratio: float = 0.8,
+    train_ratio: float = DEFAULT_TRAIN_RATIO,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Divide en train y test por corte cronológico (sin mezcla aleatoria)."""
     if not (0.0 < train_ratio < 1.0):
@@ -51,7 +53,7 @@ def dividir_temporalmente(
     return train_df, test_df
 
 
-def construir_modelo_regresion(alpha: float = 1.0) -> Pipeline:
+def construir_modelo_regresion(alpha: float = DEFAULT_ALPHA) -> Pipeline:
     """Construye un pipeline de preprocesamiento + regresión Ridge (sin leakage)."""
     preprocesador = ColumnTransformer(
         transformers=[
@@ -91,12 +93,12 @@ def interpretar_universidad(
     )
 
 
-def evaluar_modelo_temporal(
+def evaluar_tramo_prueba(
     df: pd.DataFrame,
-    train_ratio: float = 0.8,
-    alpha: float = 1.0,
-) -> dict[str, object]:
-    """Ejecuta la evaluación temporal comparando baseline vs modelo Ridge y desglosa por universidad."""
+    train_ratio: float = DEFAULT_TRAIN_RATIO,
+    alpha: float = DEFAULT_ALPHA,
+) -> tuple[dict[str, object], pd.DataFrame]:
+    """Devuelve las métricas y las predicciones del mismo tramo de prueba."""
     preparado = preparar_datos_temporales(df)
     train_df, test_df = dividir_temporalmente(preparado, train_ratio=train_ratio)
 
@@ -149,10 +151,25 @@ def evaluar_modelo_temporal(
             }
         )
 
-    return {
+    metricas = {
         "global": global_metrics,
         "por_universidad": por_universidad,
     }
+    filas = test_df[["dt", "universidad", TARGET_COL]].assign(
+        prediccion_baseline=y_pred_baseline,
+        prediccion_ridge=y_pred_modelo,
+    )
+    return metricas, filas
+
+
+def evaluar_modelo_temporal(
+    df: pd.DataFrame,
+    train_ratio: float = DEFAULT_TRAIN_RATIO,
+    alpha: float = DEFAULT_ALPHA,
+) -> dict[str, object]:
+    """Compara baseline y Ridge con un corte temporal y desglosa las métricas."""
+    metricas, _ = evaluar_tramo_prueba(df, train_ratio=train_ratio, alpha=alpha)
+    return metricas
 
 
 def main() -> None:
@@ -160,8 +177,8 @@ def main() -> None:
         description="Evaluación temporal de baseline vs regresión para Pachamole (F7-02)."
     )
     parser.add_argument("--data", type=Path, default=DEFAULT_DATA_PATH, help="Ruta al CSV sintético.")
-    parser.add_argument("--train-ratio", type=float, default=0.8, help="Proporción temporal de train.")
-    parser.add_argument("--alpha", type=float, default=1.0, help="Regularización alpha de Ridge.")
+    parser.add_argument("--train-ratio", type=float, default=DEFAULT_TRAIN_RATIO, help="Proporción temporal de train.")
+    parser.add_argument("--alpha", type=float, default=DEFAULT_ALPHA, help="Regularización alpha de Ridge.")
     args = parser.parse_args()
 
     df = pd.read_csv(args.data, encoding="utf-8")
