@@ -3,6 +3,7 @@ import { Router } from "express";
 import { handleApiNotFound, ValidationError } from "../../middleware/api-errors.js";
 import { isObject } from "../../middleware/validation.js";
 import { createAdminHomeBannersRouter } from "../catalog/home-banners.routes.js";
+import { createHomeExamNoticeRouter } from "../catalog/home-exam-notice.routes.js";
 import { createAdminAnalyticsRouter } from "./admin-analytics.routes.js";
 import { isAdminPassword, normalizeAdminUsername, verifyAdminPassword } from "./admin-credentials.js";
 import { requireAdminOrigin, validateAdminOrigin } from "./admin-origin.js";
@@ -75,6 +76,7 @@ export function createAdminRouter(db, parseJson, { origin, protectedRoutes, medi
 
   router.use("/products", requireSession, parseJson, createAdminProductsRouter(db, mediaStorage));
   router.use("/home-banners", requireSession, parseJson, createAdminHomeBannersRouter(db, mediaStorage));
+  router.use("/home-exam-notice", requireSession, parseJson, createHomeExamNoticeRouter(db, true));
   if (protectedRoutes) router.use(requireSession, parseJson, protectedRoutes);
   router.use(handleApiNotFound);
   return router;

@@ -134,6 +134,14 @@ model HomeBanner {
   @@schema("pachamole")
 }
 
+model HomeExamNotice {
+  id      Int     @id @default(1)
+  visible Boolean @default(false)
+
+  @@map("home_exam_notice")
+  @@schema("pachamole")
+}
+
 model Order {
   id                String            @id @default(uuid()) @db.Uuid
   publicId          String            @unique @map("public_id")

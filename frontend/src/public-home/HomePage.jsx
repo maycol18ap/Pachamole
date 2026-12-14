@@ -3,6 +3,7 @@ import rider from '../assets/home/pacha_rider_531ca503.svg'
 import ProductDetail, { ProductImage } from '../public-menu/ProductDetail.jsx'
 import { MENU_HASH } from '../public-navigation.js'
 import HeroCarousel from './HeroCarousel.jsx'
+import HomeExamNotice from './HomeExamNotice.jsx'
 import { fetchHomeBannerPages } from '../services/home-banners.js'
 import { featuredProducts } from './home-catalog.js'
 
@@ -79,6 +80,8 @@ export default function HomePage({ products, loading, error, onRetry, onMenuClic
           )}
         </section>
       )}
+
+      <HomeExamNotice />
 
       <section className="public-home-rider" aria-label="Menú Pachamole">
         <img src={rider} alt="" width="190" height="190" loading="lazy" />
