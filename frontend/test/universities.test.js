@@ -11,7 +11,7 @@ test('solicita los destinos a Express y acepta un catálogo vacío', async (cont
 
   assert.deepEqual(await fetchUniversities(signal), body.universities)
   assert.deepEqual(request.mock.calls[0].arguments, [
-    'http://localhost:3000/api/universities',
+    '/api/universities',
     { headers: { Accept: 'application/json' }, signal },
   ])
 

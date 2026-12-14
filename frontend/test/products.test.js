@@ -17,7 +17,7 @@ test('solicita el offset indicado y conserva el cursor y los productos agotados'
 
   assert.deepEqual(await fetchProducts(12, signal), page)
   assert.deepEqual(request.mock.calls[0].arguments, [
-    'http://localhost:3000/api/products?limit=6&offset=12',
+    '/api/products?limit=6&offset=12',
     { headers: { Accept: 'application/json' }, signal },
   ])
 })
@@ -38,7 +38,7 @@ test('conserva la ficha publicada por Express y resuelve la foto en la API', asy
   context.mock.method(globalThis, 'fetch', async () => Response.json(page))
 
   assert.deepEqual(await fetchProducts(0), page)
-  assert.equal(productPhotoUrl(imageUrl), `http://localhost:3000${imageUrl}`)
+  assert.equal(productPhotoUrl(imageUrl), imageUrl)
   assert.equal(productPhotoUrl(null), null)
 })
 

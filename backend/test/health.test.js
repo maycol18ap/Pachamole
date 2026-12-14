@@ -43,6 +43,7 @@ test("GET /api/health devuelve 200 y el estado del servicio en JSON", async () =
 
 test("GET de una ruta inexistente bajo /api devuelve 404 en JSON", async () => {
   const response = await fetch(`${baseUrl}/api/no-existe`, {
+    headers: { Accept: "text/html" },
     signal: AbortSignal.timeout(5000),
   });
   assert.equal(response.status, 404);

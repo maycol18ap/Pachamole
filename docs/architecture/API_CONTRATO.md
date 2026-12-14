@@ -69,6 +69,10 @@ Lista los anuncios de Inicio por `position` ascendente y UUID como desempate. Ac
 
 `GET /api/home-banners/:bannerId/image/:version` entrega WebP para un banner que cumple las mismas condiciones. La versión cambia al reemplazar la imagen. La lista y las imágenes públicas requieren revalidación de caché. La ruta de imagen devuelve 404 para versiones anteriores y anuncios ocultos.
 
+## GET /api/home-exam-notice
+
+Devuelve únicamente `{ "visible": false }` o `{ "visible": true }` con `Cache-Control: no-store`. El aviso empieza oculto. Inicio consulta el estado al abrirse y usa el texto y las mascotas incluidos en React.
+
 ## GET /api/health
 
 **Implementado y montado.** Acceso público. Entrada sin parámetros ni cuerpo. Respuesta `200 OK` con `status: "ok"`, `service: "pachamole-api"` y `timestamp` en UTC. Mide la disponibilidad HTTP de Express.
@@ -398,6 +402,10 @@ Requieren sesión administrativa y usan sus controles de origen y caché. `GET /
 - Las escrituras devuelven la ficha administrativa con 201 al crear y 200 al editar. Devuelven 404 si falta el anuncio, 413 si la imagen supera 2 MiB, 415 si su contenido no es un JPG, PNG o WebP válido de hasta 16 megapíxeles, y 422 para campos inválidos o producto inexistente. Express convierte la imagen a WebP y guarda el cambio junto con la actividad de la sesión.
 
 El precio impreso sirve para controlar la publicación. El importe de compra lo determina el catálogo.
+
+## GET y PATCH /api/admin/home-exam-notice
+
+Requieren sesión administrativa. `PATCH` también exige el `Origin` configurado en `ADMIN_ORIGIN`. Acepta únicamente `{ "visible": true }` o `{ "visible": false }` y guarda el valor para todos los visitantes. Ambas operaciones devuelven `200` con `{ "visible": boolean }` y `Cache-Control: no-store`. Express devuelve `401` si falta una sesión válida, `403` si la escritura tiene un origen ausente o distinto y `422` si el cuerpo incumple el contrato.
 
 ## GET /api/slots?date=YYYY-MM-DD
 

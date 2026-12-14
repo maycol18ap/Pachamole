@@ -17,7 +17,7 @@ test('Inicio conserva el orden de Diseño y usa las fichas vigentes aunque cambi
 test('Inicio recibe los anuncios y su producto vinculado antes de consultar la siguiente página', async (t) => {
   const offsets = []
   t.mock.method(globalThis, 'fetch', async (url) => {
-    offsets.push(new URL(url).searchParams.get('offset'))
+    offsets.push(new URL(url, 'https://pachamole.example.test').searchParams.get('offset'))
     return Response.json({
       banners: [{
         bannerId: '1', productId: combo.productId, imageAlt: 'Anuncio del combo',
@@ -37,7 +37,7 @@ test('Inicio recibe los anuncios y su producto vinculado antes de consultar la s
 test('El carrusel recorre páginas vacías y usa solo rutas de imagen de Express', async (t) => {
   const paths = []
   t.mock.method(globalThis, 'fetch', async (url) => {
-    const { pathname, searchParams } = new URL(url)
+    const { pathname, searchParams } = new URL(url, 'https://pachamole.example.test')
     paths.push([pathname, searchParams.get('offset')])
     const banners = [
       { bannerId: '1', productId: combo.productId, imageAlt: 'Anuncio', expectedPriceMinor: null, imageUrl: '/api/home-banners/1/image/foto' },
@@ -49,5 +49,5 @@ test('El carrusel recorre páginas vacías y usa solo rutas de imagen de Express
   for await (const page of fetchHomeBannerPages()) result.push(...page)
   assert.deepEqual(paths, [['/api/home-banners', '0'], ['/api/home-banners', '50']])
   assert.equal(result.length, 1)
-  assert.equal(new URL(result[0].image).pathname, '/api/home-banners/1/image/foto')
+  assert.equal(result[0].image, '/api/home-banners/1/image/foto')
 })

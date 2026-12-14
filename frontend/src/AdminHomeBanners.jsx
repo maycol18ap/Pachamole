@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import AdminConsole from './admin/AdminConsole.jsx'
+import AdminExamNotice from './admin/AdminExamNotice.jsx'
 import AdminLogin from './admin/AdminLogin.jsx'
 import { formatPrice } from './cart.js'
 import { HOME_HASH } from './public-navigation.js'
@@ -168,6 +169,7 @@ function BannersPanel({ onSessionEnd }) {
   return (
     <AdminConsole section="banners" logout={logout} onLogout={endSession}
       actions={<a className="admin-button" href={HOME_HASH} target="_blank" rel="noopener">Ver Inicio en otra pestaña</a>}>
+      <AdminExamNotice onSessionEnd={onSessionEnd} />
       {notice && <p className="admin-resource-message" role="status">{notice}</p>}
       {!current && <p className="admin-resource-message" role="status">Consultando anuncios…</p>}
       {current?.error && (

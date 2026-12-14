@@ -383,6 +383,68 @@
   text-align: center;
 }
 
+.admin-exam-notice {
+  justify-items: start;
+  gap: 0;
+  text-align: left;
+}
+
+.admin-exam-notice-toggle {
+  display: inline-flex;
+  min-height: 2.25rem;
+  align-items: center;
+  gap: 0.65rem;
+  font-weight: 750;
+  cursor: pointer;
+}
+
+.admin-exam-notice-toggle input {
+  appearance: none;
+  display: flex;
+  flex: none;
+  align-items: center;
+  width: 2.35rem;
+  height: 1.35rem;
+  margin: 0;
+  padding: 0.15rem;
+  border: 1px solid var(--console-control);
+  border-radius: 999px;
+  background: var(--console-muted);
+  color: var(--console-paper);
+  cursor: inherit;
+}
+
+.admin-exam-notice-toggle input::before {
+  width: 0.9rem;
+  height: 0.9rem;
+  border-radius: 50%;
+  background: currentColor;
+  content: '';
+}
+
+.admin-exam-notice-toggle input:checked {
+  justify-content: flex-end;
+  border-color: var(--console-primary);
+  background: var(--console-primary);
+}
+
+.admin-exam-notice-toggle input:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+@media (forced-colors: active) {
+  .admin-exam-notice-toggle input {
+    appearance: auto;
+    width: 1.2rem;
+    height: 1.2rem;
+  }
+
+  .admin-exam-notice-toggle input::before {
+    content: none;
+  }
+}
+
 .admin-resource-list {
   display: grid;
   margin: 0;

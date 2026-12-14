@@ -15,8 +15,8 @@ test('consulta la página de historial con ambos filtros y la sesión de Express
   }, signal), page)
 
   const [url, options] = request.mock.calls[0].arguments
-  assert.equal(new URL(url).pathname, '/api/admin/orders')
-  assert.deepEqual(Object.fromEntries(new URL(url).searchParams), {
+  assert.equal(new URL(url, 'https://pachamole.example.test').pathname, '/api/admin/orders')
+  assert.deepEqual(Object.fromEntries(new URL(url, 'https://pachamole.example.test').searchParams), {
     view: 'history', limit: '20', offset: '20', orderStatus: 'cancelled', paymentStatus: 'refund_pending',
   })
   assert.deepEqual(options, { credentials: 'include', signal })
@@ -31,7 +31,7 @@ test('lee el comprobante privado como imagen y distingue una sesión vencida', a
   const image = await fetchAdminReceipt(id, receiptId)
   assert.equal(image.type, 'image/png')
   assert.deepEqual(new Uint8Array(await image.arrayBuffer()), new Uint8Array([1, 2, 3]))
-  assert.equal(new URL(request.mock.calls[0].arguments[0]).pathname, `/api/admin/orders/${id}/receipts/${receiptId}`)
+  assert.equal(request.mock.calls[0].arguments[0], `/api/admin/orders/${id}/receipts/${receiptId}`)
   assert.equal(request.mock.calls[0].arguments[1].credentials, 'include')
 
   request.mock.mockImplementation(async () => Response.json({ error: { message: 'Sesión requerida.' } }, { status: 401 }))
@@ -56,7 +56,7 @@ test('envía cada operación por separado y devuelve el estado que confirma Expr
     assert.deepEqual(await updateAdminOrder(id, resource, payload, signal), confirmed)
 
     const [url, options] = request.mock.calls.at(-1).arguments
-    assert.equal(url, `http://localhost:3000/api/admin/orders/${id}/${resource}`)
+    assert.equal(url, `/api/admin/orders/${id}/${resource}`)
     assert.deepEqual(options, {
       method: 'PATCH', credentials: 'include', signal,
       headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
