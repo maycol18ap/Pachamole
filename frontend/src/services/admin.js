@@ -118,6 +118,26 @@ export async function fetchAdminHomeBanners(limit, offset, signal) {
   return response.json().catch(() => { throw new Error(message) })
 }
 
+export async function fetchAdminExamNotice(signal) {
+  const message = 'No pudimos consultar el aviso de exámenes.'
+  const response = await request('/home-exam-notice', { signal }, message)
+  return readExamVisibility(response, message)
+}
+
+export async function saveAdminExamNotice(visible, signal) {
+  const message = 'No pudimos confirmar el cambio del aviso. Inténtalo de nuevo.'
+  const response = await request('/home-exam-notice', {
+    method: 'PATCH', signal, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ visible }),
+  }, message)
+  return readExamVisibility(response, message)
+}
+
+async function readExamVisibility(response, message) {
+  const notice = await response.json().catch(() => null)
+  if (typeof notice?.visible !== 'boolean') throw new Error(message)
+  return notice.visible
+}
+
 export async function saveAdminHomeBanner(bannerId, banner, image, signal) {
   const path = bannerId ? `/home-banners/${encodeURIComponent(bannerId)}` : '/home-banners'
   const method = bannerId ? 'PATCH' : 'POST'

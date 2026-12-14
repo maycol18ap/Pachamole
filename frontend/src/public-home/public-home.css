@@ -126,6 +126,67 @@
   margin: 14px 20px 20px;
 }
 
+.public-exam-notice {
+  --exam-notice-side-width: min(13.25vw, 163px);
+  box-sizing: border-box;
+  display: grid;
+  grid-template-columns: var(--exam-notice-side-width) minmax(0, 1fr) var(--exam-notice-side-width);
+  width: calc(100% - 32px);
+  max-width: 1063.5px;
+  min-height: 226px;
+  margin-inline: auto;
+  align-items: center;
+  gap: 24px;
+  padding: 28px 32px;
+  border-radius: 22px;
+  background: #F8E8C7;
+  text-align: center;
+}
+
+.public-exam-notice-mascots {
+  display: flex;
+  justify-content: center;
+  align-items: end;
+  gap: clamp(2px, 1vw, 12px);
+}
+
+.public-exam-notice-mascots img {
+  height: auto;
+  object-fit: contain;
+}
+
+/* Pacha pensando */
+.public-exam-notice-mascots:first-child img {
+  width: min(12vw, 148px);
+  aspect-ratio: 148 / 170;
+}
+
+/* Pacha cocinando */
+.public-exam-notice-mascots:last-child img {
+  width: var(--exam-notice-side-width);
+  aspect-ratio: 163 / 160;
+}
+
+.public-exam-notice h2 {
+  margin: 0 0 4px;
+  color: var(--public-red);
+  font: 400 clamp(1.45rem, 4vw, 2.75rem)/1.08 var(--public-display);
+}
+
+.public-exam-notice p {
+  margin: 0;
+  font-size: clamp(1rem, 2vw, 1.25rem);
+  line-height: 1.35;
+}
+
+@media (max-width: 639px) {
+  .public-exam-notice {
+    min-height: 0;
+    gap: 10px;
+    padding: 16px;
+  }
+}
+
 .public-home-rider {
   display: flex;
   flex-direction: column;
