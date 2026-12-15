@@ -470,6 +470,10 @@
   font-size: 0.875rem;
 }
 
+.admin-review-comment {
+  white-space: pre-wrap;
+}
+
 .admin-resource-row .admin-resource-data {
   display: grid;
   justify-items: start;

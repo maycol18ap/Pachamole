@@ -1,3 +1,47 @@
+.public-tracking {
+  display: grid;
+  max-width: 680px;
+  margin-inline: auto;
+}
+
+.public-tracking-mascot {
+  --mascot-width: clamp(144px, 37vw, 224px);
+  z-index: 1;
+  width: var(--mascot-width);
+  max-width: 100%;
+  height: auto;
+  margin: 0 0 calc(var(--mascot-width) * -0.13) clamp(8px, 4vw, 28px);
+  pointer-events: none;
+}
+
+.public-tracking .public-tracking-card {
+  display: grid;
+  gap: clamp(16px, 3vw, 22px);
+  box-sizing: border-box;
+  width: 100%;
+  max-width: none;
+  padding: clamp(24px, 5vw, 44px) clamp(16px, 5vw, 40px);
+  border: 0;
+  border-radius: 28px;
+}
+
+.public-tracking-heading {
+  display: grid;
+  gap: 6px;
+  text-align: center;
+}
+
+.public-tracking-heading h1 {
+  margin: 0;
+  color: var(--public-ink);
+  font: 900 clamp(2.25rem, 7vw, 3.25rem)/1 var(--public-display);
+}
+
+.public-tracking-heading p {
+  color: #424642;
+  overflow-wrap: anywhere;
+}
+
 .public-tracking :is(dl, dd) {
   margin: 0;
 }
@@ -50,20 +94,89 @@
 .public-tracking-qr {
   display: grid;
   align-items: center;
-  justify-items: center;
-  gap: 12px 18px;
+  gap: 14px clamp(16px, 4vw, 32px);
 }
 
-.public-tracking-qr img {
+.public-tracking-qr-image {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+}
+
+.public-tracking-qr-image img {
   display: block;
   max-width: 100%;
   height: auto;
   border-radius: 8px;
 }
 
-.public-tracking-qr .public-price {
+.public-tracking-payment-info {
+  display: grid;
+  gap: 12px;
+  font-weight: 700;
+  text-align: center;
+}
+
+.public-tracking-payment-info strong {
   display: block;
-  margin: 4px 0 8px;
+  margin-block-start: 4px;
+  color: var(--public-ink);
+  font: 900 clamp(2rem, 6vw, 2.8rem)/1 var(--public-display);
+}
+
+.public-tracking-delivery {
+  padding: 12px 16px;
+  border: 1px solid #e6c771;
+  border-radius: 18px;
+  color: #55421f;
+  background: #fff8dc;
+  font-size: 0.9rem;
+  font-weight: 600;
+  text-align: left;
+}
+
+.public-site .public-checkout .public-tracking .public-tracking-pill {
+  box-sizing: border-box;
+  gap: 8px;
+  width: 100%;
+  min-height: 48px;
+  padding: 10px 16px;
+  border-radius: 9999px;
+  overflow-wrap: anywhere;
+}
+
+.public-tracking-pill svg {
+  flex: none;
+}
+
+.public-site .public-checkout .public-tracking .public-tracking-primary {
+  color: #fff;
+  background: var(--public-red);
+}
+
+.public-site .public-checkout .public-tracking .public-tracking-primary:hover:not(:disabled) {
+  background: var(--public-button-hover);
+}
+
+.public-site .public-checkout .public-tracking .public-tracking-outline {
+  border-color: var(--public-red);
+  color: var(--public-red);
+  background: #fff;
+}
+
+.public-site .public-checkout .public-tracking .public-tracking-outline:hover:not(:disabled) {
+  background: #fff4f4;
+}
+
+.public-tracking :is(.public-tracking-pill, .public-tracking-detail-link):disabled {
+  opacity: 0.7;
+}
+
+.public-site .public-checkout .public-tracking .public-tracking-detail-link {
+  justify-self: center;
+  gap: 6px;
+  color: var(--public-red);
+  background: transparent;
 }
 
 .public-tracking-utilities,
@@ -72,25 +185,167 @@
   gap: 8px;
 }
 
-.public-site .public-tracking-receipt input[type='file'] {
-  font-size: 0.85rem;
-}
-
 .public-tracking-receipt {
-  padding-top: 10px;
-  border-top: 1px solid var(--checkout-line);
+  gap: 14px;
 }
 
-.public-tracking-receipt input::file-selector-button {
-  margin-inline-end: 8px;
-  padding: 4px 8px;
-  border: 1px solid var(--checkout-control);
-  border-radius: 6px;
+.public-tracking-dropzone {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  min-width: 0;
+  padding: 22px 12px;
+  border: 2px dashed #ccc;
+  border-radius: 20px;
+  color: #424642;
+  background: #f5f5f5;
+  text-align: center;
+}
+
+.public-tracking-dropzone :is(strong, svg) {
   color: var(--public-ink);
-  background: #fff;
-  font: inherit;
+}
+
+.public-tracking-dropzone small {
   font-size: 0.85rem;
+}
+
+.public-tracking-dropzone input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
   cursor: pointer;
+}
+
+.public-tracking-dropzone input:disabled {
+  cursor: not-allowed;
+}
+
+.public-tracking-dropzone:focus-within {
+  outline: 2px solid var(--public-green);
+  outline-offset: 3px;
+}
+
+.public-tracking-dropzone:has([aria-invalid='true']) {
+  border-color: var(--public-red);
+}
+
+.public-tracking-filename {
+  min-width: 0;
+  max-width: 100%;
+  margin-block-start: 4px;
+  font-weight: 800;
+  overflow-wrap: anywhere;
+}
+
+.public-tracking-review-status {
+  color: #4e614c;
+  font-weight: 750;
+  text-align: center;
+}
+
+.public-tracking-celebration {
+  justify-self: center;
+  width: min(100%, 230px);
+  height: clamp(140px, 33vw, 200px);
+  object-fit: contain;
+}
+
+.public-tracking-copy-link {
+  display: grid;
+  gap: 8px;
+  text-align: center;
+}
+
+.public-tracking-confirmation-id {
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.public-tracking-schedule {
+  display: inline-flex;
+  align-items: center;
+  justify-self: center;
+  gap: 8px;
+  padding: 8px 16px;
+  border: 1px solid #ead7b3;
+  border-radius: 9999px;
+  color: #55421f;
+  background: #fff6e5;
+  font-size: 0.9rem;
+  font-weight: 750;
+}
+
+.public-tracking-schedule svg {
+  flex: none;
+}
+
+.public-tracking-progress-mascot {
+  display: block;
+  justify-self: center;
+  width: min(100%, 340px);
+  height: clamp(180px, 44vw, 256px);
+  object-fit: contain;
+}
+
+.public-tracking-progress {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  justify-self: center;
+  gap: clamp(6px, 2vw, 12px);
+  width: min(100%, 430px);
+}
+
+.public-tracking-progress span {
+  height: 10px;
+  border: 1px solid var(--public-green);
+  border-radius: 9999px;
+}
+
+.public-tracking-progress [data-filled='true'] {
+  background: var(--public-green);
+}
+
+.public-tracking-delivery-details {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 6px;
+  justify-content: center;
+  justify-self: center;
+  flex-wrap: wrap;
+  box-sizing: border-box;
+  max-width: 100%;
+  padding: 12px 14px;
+  border-radius: 24px;
+  color: var(--public-ink);
+  background: #f3f4f2;
+  font-size: 0.9rem;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.public-tracking-progress-actions {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  text-align: center;
+}
+
+.public-order-review-form,
+.public-order-review-fields {
+  display: grid;
+  gap: 12px;
+}
+
+.public-site .public-checkout .public-tracking .public-tracking-menu-link {
+  color: var(--public-ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 
 .public-tracking .public-tracking-actions {
@@ -99,14 +354,20 @@
   border: 0;
 }
 
-.public-site .public-checkout .public-tracking-actions button.public-tracking-copy {
-  border-color: var(--checkout-control);
-  color: var(--public-ink);
-  background: #fff;
+.public-site .public-checkout .public-tracking-card button.public-tracking-copy:not(:disabled) {
+  gap: 6px;
+  color: #fff;
+  background-color: var(--public-red);
 }
 
-.public-site .public-checkout .public-tracking-actions button.public-tracking-copy:hover {
-  background: #f4f6f3;
+@media (hover: hover) {
+  .public-site .public-checkout .public-tracking-card button.public-tracking-copy:hover:not(:disabled) {
+    background-color: var(--public-button-hover);
+  }
+}
+
+.public-site .public-checkout .public-tracking-card button.public-tracking-copy:active:not(:disabled) {
+  background-color: var(--public-green);
 }
 
 @media (min-width: 600px) {
@@ -116,6 +377,9 @@
 
   .public-tracking-qr {
     grid-template-columns: minmax(0, 220px) minmax(0, 1fr);
-    justify-items: start;
+  }
+
+  .public-tracking-payment-info {
+    text-align: left;
   }
 }

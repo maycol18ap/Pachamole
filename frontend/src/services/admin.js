@@ -28,6 +28,26 @@ export function logoutAdmin(signal) {
   return request('/logout', { method: 'POST', signal }, 'No pudimos cerrar sesión. Inténtalo de nuevo.')
 }
 
+export async function fetchAdminReviews({ status, limit, offset }, signal) {
+  const query = new URLSearchParams({ status, limit, offset })
+  const message = 'No pudimos consultar las reseñas. Inténtalo de nuevo.'
+  const response = await request(`/reviews?${query}`, { signal }, message)
+  const page = await response.json().catch(() => null)
+  if (!Array.isArray(page?.reviews) || (page.nextOffset !== null && !Number.isSafeInteger(page.nextOffset))) {
+    throw new Error(message)
+  }
+  return page
+}
+
+export async function moderateAdminReview(orderId, status, signal) {
+  const message = 'No pudimos confirmar el cambio. Actualiza la lista antes de volver a intentarlo.'
+  const response = await request(`/reviews/${encodeURIComponent(orderId)}`, {
+    method: 'PATCH', signal, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status }),
+  }, message)
+  const saved = await response.json().catch(() => null)
+  if (saved?.status !== status) throw new Error(message)
+}
+
 export async function fetchAdminOrders({ view, orderStatus, paymentStatus, limit, offset }, signal) {
   const query = new URLSearchParams({ view, limit, offset })
   if (orderStatus) query.set('orderStatus', orderStatus)

@@ -193,20 +193,66 @@
   align-items: center;
   justify-content: center;
   gap: 12px 36px;
+  isolation: isolate;
+  overflow-x: clip;
   padding: 24px 16px;
   background: rgb(255 255 255 / 95%);
   box-shadow: var(--public-shadow);
 }
 
-.public-home-rider img {
+.public-home-rider-track {
+  flex: none;
   width: clamp(134px, 23vw, 200px);
+  pointer-events: none;
+}
+
+.public-home-rider-track img {
+  display: block;
+  width: 100%;
   height: auto;
 }
 
+@media (prefers-reduced-motion: no-preference) {
+  .public-home-rider-track {
+    --rider-cycle: 10s;
+  }
+
+  .public-home-rider-route {
+    animation: public-home-rider-run var(--rider-cycle) ease-in-out infinite paused;
+  }
+
+  .public-home-rider-track img {
+    animation: public-home-rider-turn var(--rider-cycle) linear infinite paused,
+      public-home-rider-trot var(--rider-cycle) ease-in-out infinite paused;
+  }
+
+  .public-home-rider-track[data-in-view='true'] :is(.public-home-rider-route, img) {
+    animation-play-state: running;
+  }
+}
+
+@keyframes public-home-rider-run {
+  0%, 70%, 100% { translate: 0 0; }
+  26%, 29% { translate: var(--rider-right-x, 0px) var(--rider-cross-y, 0px); }
+  57%, 60% { translate: var(--rider-left-x, 0px) var(--rider-cross-y, 0px); }
+}
+
+@keyframes public-home-rider-turn {
+  0%, 26%, 60%, 100% { scale: -1 1; }
+  29%, 57% { scale: 1 1; }
+}
+
+@keyframes public-home-rider-trot {
+  0%, 8%, 16%, 26%, 29%, 36%, 43%, 50%, 57%, 60%, 65%, 70%, 100% { translate: 0 0; }
+  4%, 12%, 21%, 32%, 39%, 46%, 53%, 62%, 67% { translate: 0 -7px; }
+}
+
 .public-home-rider a {
+  z-index: 1;
   color: #337332;
   font-size: clamp(1.5rem, 4vw, 2.25rem);
   line-height: 1.15;
+  text-shadow: 0 0 3px #fff, 0 0 5px #fff;
   text-decoration: none;
 }
 
@@ -265,6 +311,121 @@
   object-fit: contain;
 }
 
+.public-home-reviews {
+  display: grid;
+  gap: clamp(16px, 3vw, 28px);
+  box-sizing: border-box;
+  max-width: 1126px;
+  margin-inline: auto;
+  padding: clamp(30px, 6vw, 64px) 16px;
+  color: var(--public-ink);
+  text-align: start;
+}
+
+.public-home-reviews-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px 24px;
+}
+
+.public-home-reviews-heading h2 {
+  margin: 0;
+  color: var(--public-ink);
+  font: 900 clamp(2rem, 5vw, 3.2rem)/1 var(--public-display);
+}
+
+.public-home-reviews-heading p {
+  margin-block-start: 8px;
+  color: #3d503e;
+}
+
+.public-home-write-review {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  box-sizing: border-box;
+  min-height: 44px;
+  padding: 8px 18px;
+  border: 1px solid var(--public-green);
+  border-radius: 9999px;
+  color: var(--public-ink);
+  background: #fff;
+  font-weight: 800;
+  text-align: center;
+  text-decoration: none;
+}
+
+.public-home-write-review:hover {
+  background: #eef5ec;
+}
+
+.public-home-review-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: clamp(12px, 2vw, 20px);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.public-home-review {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  padding: clamp(16px, 2.5vw, 24px);
+  border-radius: 18px;
+  background: var(--public-cream);
+  box-shadow: 0 5px 14px rgb(42 35 18 / 8%);
+  overflow-wrap: anywhere;
+}
+
+.public-home-review-stars {
+  color: var(--public-ink);
+  letter-spacing: 0.12em;
+}
+
+.public-home-review blockquote {
+  margin: 0;
+  color: #384438;
+  white-space: pre-wrap;
+}
+
+.public-home-review-author {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-block-start: auto;
+  padding-block-start: 4px;
+  font-size: 0.9rem;
+  font-weight: 800;
+}
+
+.public-home-review-author > span {
+  display: grid;
+  flex: 0 0 30px;
+  height: 30px;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--public-ink);
+  color: #fff;
+}
+
+@media (min-width: 640px) {
+  .public-home-review-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 900px) {
+  .public-home-review-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
 .public-footer-copyright {
   margin-top: 20px;
   padding-top: 12px;
@@ -276,13 +437,10 @@
   .public-home-rider,
   .public-footer-row {
     flex-direction: row;
+    gap: clamp(24px, 6vw, 64px);
   }
 
   .public-home-rider {
     text-align: left;
-  }
-
-  .public-footer-row {
-    gap: clamp(24px, 6vw, 64px);
   }
 }
