@@ -3,6 +3,7 @@ import { rateLimit } from "../../middleware/rate-limit.js";
 import { sha256 } from "./orders.service.js";
 import { loadPaymentQr } from "./payment-qr.js";
 import { readReceipt, saveReceipt } from "./receipts.js";
+import { validateReview } from "./reviews.routes.js";
 
 const trackingPrefix = "/orders/track/";
 const notFound = { error: { code: "NOT_FOUND", message: "Pedido no encontrado." } };
@@ -23,7 +24,7 @@ function canPayByQr(order) {
   return order?.orderStatus === "pending" && order.payment?.paymentStatus === "pending" && order.foodTotalMinor > 0;
 }
 
-export function createTrackingRouter(db, { paymentQrFile = process.env.PAYMENT_QR_FILE } = {}) {
+export function createTrackingRouter(db, parseJson, { paymentQrFile = process.env.PAYMENT_QR_FILE } = {}) {
   const router = Router();
   const paymentQr = loadPaymentQr(paymentQrFile);
   const trackingFields = {
@@ -36,7 +37,9 @@ export function createTrackingRouter(db, { paymentQrFile = process.env.PAYMENT_Q
   // No capture groups: Express should not decode malformed escape sequences as route parameters.
   router.get(/^\/orders\/track\/[^/]*\/?$/, noStore, rateLimit(120), async (req, res) => {
     const token = req.path.slice(trackingPrefix.length).replace(/\/$/, "");
-    const order = await findTrackedOrder(db, token, trackingFields);
+    const order = await findTrackedOrder(db, token, {
+      ...trackingFields, review: { select: { orderId: true } },
+    });
     if (!order?.payment) return res.status(404).json(notFound);
 
     const paymentQrAvailable = canPayByQr(order) && Boolean(await paymentQr);
@@ -46,7 +49,29 @@ export function createTrackingRouter(db, { paymentQrFile = process.env.PAYMENT_Q
       paymentStatus: order.payment.paymentStatus,
       foodTotalMinor: order.foodTotalMinor,
       ...(paymentQrAvailable && { paymentQrAvailable }),
+      ...(order.orderStatus === "delivered" && order.review && { reviewSubmitted: true }),
     });
+  });
+
+  router.post(/^\/orders\/track\/[^/]*\/review\/?$/, noStore, rateLimit(10), async (req, res, next) => {
+    const token = req.path.slice(trackingPrefix.length).replace(/\/review\/?$/, "");
+    const order = await findTrackedOrder(db, token, { id: true, orderStatus: true });
+    if (!order) return res.status(404).json(notFound);
+    if (order.orderStatus !== "delivered") {
+      return res.status(409).json({
+        error: { code: "CONFLICT", message: "Puedes dejar una reseña cuando recibas el pedido." },
+      });
+    }
+    res.locals.reviewOrderId = order.id;
+    return next();
+  }, parseJson, validateReview, async (req, res) => {
+    // Entregado es un estado final. La clave primaria conserva el primer envío incluso ante reintentos concurrentes.
+    const { rating, comment, authorName } = req.body;
+    const { count } = await db.orderReview.createMany({
+      data: { orderId: res.locals.reviewOrderId, rating, comment: comment.trim(), authorName: authorName?.trim() || null },
+      skipDuplicates: true,
+    });
+    return res.status(count ? 201 : 200).json({ reviewSubmitted: true });
   });
 
   router.get(/^\/orders\/track\/[^/]*\/payment-qr\/?$/, noStore, rateLimit(120), async (req, res) => {

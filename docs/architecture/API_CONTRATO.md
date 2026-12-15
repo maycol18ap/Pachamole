@@ -229,6 +229,21 @@ Define `PAYMENT_QR_FILE` con una ruta privada absoluta o relativa a `backend/`. 
 
 **Almacenamiento local.** Por defecto, Express escribe en `backend/.private/receipts`, ignorado por Git. Para cambiarlo, define `RECEIPT_STORAGE_DIR` en `backend/.env` o en el entorno del proceso. Usa una ruta absoluta fuera de cualquier raíz web y restringe el acceso al usuario del servicio mediante permisos del sistema (ACL en Windows). Express genera un nombre aleatorio, guarda la clave en `Receipt` y excluye esa clave de las respuestas públicas. El directorio carece de montaje estático y el endpoint solo admite subida. Las pruebas usan un directorio temporal y se ejecutan con `pnpm --dir backend test`.
 
+## Reseñas de pedidos entregados
+
+- `POST /api/orders/track/:token/review` usa el token de seguimiento. Acepta un objeto JSON con `rating` (entero de 1 a 5), `comment` (texto de 1 a 500 unidades UTF-16) y `authorName` (firma pública opcional de hasta 40 unidades UTF-16 en una sola línea). Se rechazan el Unicode malformado y los controles bidireccionales en ambos textos. Express recorta la firma y guarda la reseña como anónima si se omite el campo o queda vacío. La primera reseña queda `pending` y devuelve `201` con `{"reviewSubmitted":true}`. Los reintentos válidos devuelven `200` con el mismo cuerpo y conservan la primera reseña.
+- El POST comprueba el límite y luego devuelve `404 NOT_FOUND` si el token es inválido o desconocido, o `409 CONFLICT` si el pedido aún no está entregado. Para un pedido entregado, devuelve `400 INVALID_JSON` si el JSON está malformado, `413 PAYLOAD_TOO_LARGE` si supera 100 KiB y `422 VALIDATION_ERROR` si el objeto o sus campos son inválidos. También aplican los errores de codificación del parser JSON.
+- `GET /api/orders/track/:token` añade `reviewSubmitted: true` cuando un pedido entregado ya tiene reseña, incluso si sigue pendiente o fue ocultada.
+- `GET /api/reviews` devuelve `{ "reviews": [...] }` con las seis reseñas publicadas más recientes por fecha de envío. Cada elemento incluye `rating`, `comment` y `authorName` cuando el cliente eligió una firma. El nombre del pedido es de uso interno.
+- `GET /api/admin/reviews?status=pending&limit=20&offset=0` requiere sesión administrativa y lista `{reviews, nextOffset}`. Admite `pending`, `published` u `hidden`. Si se omite el filtro, incluye todos los estados. Cada fila contiene `rating`, `comment`, `authorName` (o `null`), `orderId`, `status` y `createdAt`.
+- `PATCH /api/admin/reviews/:orderId` exige sesión administrativa y origen permitido. Acepta solo `{"status":"published"}` o `{"status":"hidden"}` y devuelve `200` con el estado guardado, o `404` si falta la reseña.
+
+Las respuestas de las operaciones de reseñas incluyen `Cache-Control: no-store`, también en errores de validación, del parser y del limitador. El POST admite 10 solicitudes y el GET público 120 por minuto, por IP y proceso. El límite devuelve `429 RATE_LIMITED` con `Retry-After`.
+
+Express usa la IP de la conexión para limitar solicitudes. Si Railway conecta a Express mediante un proxy con una IP compartida, sus clientes comparten cupo. Antes de confiar en IP reenviadas, verificar en staging que el proxy controlado por Railway fija o sanea la cabecera utilizada y que ningún camino de acceso alternativo permite suministrarla desde el cliente.
+
+Para la prueba de integración, apunta `PACHAMOLE_REVIEWS_TEST_DATABASE_URL` a una base local descartable llamada `pachamole_test_resenas` con el esquema aplicado. Ejecuta `pnpm --dir backend exec node --test test/reviews.test.js`.
+
 ## Estados independientes
 
 | Campo | Valores |

@@ -30,6 +30,7 @@ export async function fetchTrackedOrder(token, signal) {
     paymentStatus,
     foodTotalMinor,
     ...(body.paymentQrAvailable === true && { paymentQrAvailable: true }),
+    ...(body.reviewSubmitted === true && { reviewSubmitted: true }),
   }
 }
 
@@ -50,7 +51,7 @@ export async function uploadOrderReceipt(token, file, signal) {
       signal,
     })
   } catch {
-    throw new Error(unconfirmedReceipt)
+    throw Object.assign(new Error(unconfirmedReceipt), { uncertain: true })
   }
 
   const data = await response.json().catch(() => null)
@@ -59,11 +60,11 @@ export async function uploadOrderReceipt(token, file, signal) {
     return { orderStatus, paymentStatus }
   }
 
-  const message = response.ok || response.status >= 500
-    ? unconfirmedReceipt
-    : publicErrorMessage(data, receiptError)
+  const uncertain = response.ok || response.status >= 500
+  const message = uncertain ? unconfirmedReceipt : publicErrorMessage(data, receiptError)
   const error = new Error(message)
   error.status = response.status
+  error.uncertain = uncertain
   throw error
 }
 

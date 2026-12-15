@@ -17,7 +17,7 @@ async function setup(t, paymentQrFile) {
     publicId: "PM-DEMO-001", orderStatus: "pending", foodTotalMinor: 2800, payment: { paymentStatus: "pending" },
   };
   const db = { order: { findUnique: async ({ where }) => where.trackingTokenHash === sha256(token) ? order : null } };
-  const app = express().use("/api", createTrackingRouter(db, { paymentQrFile }), handleApiError);
+  const app = express().use("/api", createTrackingRouter(db, express.json(), { paymentQrFile }), handleApiError);
   const server = app.listen(0, "127.0.0.1");
   await once(server, "listening");
   t.after(() => new Promise((resolve) => server.close(resolve)));

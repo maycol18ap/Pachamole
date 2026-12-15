@@ -1,15 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { formatPrice, summarizeCart } from './cart.js'
+import { formatBoliviaDateTime } from './checkout.js'
 import { ProductImage } from './public-menu/ProductDetail.jsx'
 import { CART_HASH } from './public-navigation.js'
 import './public-order-review.css'
-
-const boliviaDateTime = new Intl.DateTimeFormat('es-BO', {
-  timeZone: 'America/La_Paz',
-  dateStyle: 'long',
-  timeStyle: 'short',
-  hourCycle: 'h23',
-})
 
 function ReviewPanel({ children }) {
   return (
@@ -92,7 +86,7 @@ function OrderReview({ products, cart, review, registration, onRegister }) {
             </div>
             <div>
               <dt>Fecha y hora de Bolivia</dt>
-              <dd><time dateTime={order.requestedFor}>{boliviaDateTime.format(new Date(order.requestedFor))}</time></dd>
+              <dd><time dateTime={order.requestedFor}>{formatBoliviaDateTime(order.requestedFor)}</time></dd>
             </div>
             <div>
               <dt>Referencia de entrega</dt>

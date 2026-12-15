@@ -3,10 +3,12 @@ import AdminOrders from './AdminOrders.jsx'
 import AdminProducts from './AdminProducts.jsx'
 import AdminHomeBanners from './AdminHomeBanners.jsx'
 import AdminAnalytics from './AdminAnalytics.jsx'
+import AdminReviews from './AdminReviews.jsx'
 import { getAdminSection } from './admin/admin-navigation.js'
 import Checkout from './Checkout.jsx'
 import OrderReview from './OrderReview.jsx'
 import OrderTracking from './OrderTracking.jsx'
+import TrackOrderPage from './TrackOrderPage.jsx'
 import NosotrosPage from './public-about/NosotrosPage.jsx'
 import CartPage from './public-cart/CartPage.jsx'
 import EntregasPage from './public-deliveries/EntregasPage.jsx'
@@ -17,19 +19,21 @@ import PublicHeader from './public-menu/PublicHeader.jsx'
 import PublicMenu from './public-menu/PublicMenu.jsx'
 import { cartReducer } from './cart.js'
 import { emptyCheckoutDraft } from './checkout.js'
-import { ABOUT_HASH, CART_HASH, DELIVERIES_HASH, MENU_HASH, isHomeHash } from './public-navigation.js'
+import {
+  ABOUT_HASH, CART_HASH, DELIVERIES_HASH, MENU_HASH, TRACK_ORDER_HASH, TRACKING_PREFIX, isHomeHash,
+} from './public-navigation.js'
 import { createOrderAttempt } from './services/orders.js'
 import { fetchProducts } from './services/products.js'
 import './App.css'
 import './public-menu/public-menu.css'
 import './public-home/public-home.css'
 
-const trackingPrefix = '#/pedido/'
 const adminPages = {
   orders: AdminOrders,
   products: AdminProducts,
   banners: AdminHomeBanners,
   analytics: AdminAnalytics,
+  reviews: AdminReviews,
 }
 
 function keepFocusBelowHeader(event) {
@@ -55,6 +59,7 @@ function App() {
   const [checkoutDraft, setCheckoutDraft] = useState(emptyCheckoutDraft)
   const [review, setReview] = useState(null)
   const [registration, setRegistration] = useState(null)
+  const [recentOrder, setRecentOrder] = useState(null)
   const orderAttempt = useRef(null)
   const [hash, setHash] = useState(() => window.location.hash)
   const previousHash = useRef(hash)
@@ -66,11 +71,12 @@ function App() {
   const isCart = hash === CART_HASH
   const isCheckout = hash === '#/checkout'
   const isReview = hash === '#/revisar-pedido'
-  const isTracking = hash === '#/pedido' || hash.startsWith(trackingPrefix)
+  const isTracking = hash === '#/pedido' || hash.startsWith(TRACKING_PREFIX)
   const AdminPage = adminPages[getAdminSection(hash)]
   const registrationLocked = registration?.pending || registration?.uncertain
+  const showTrackOrder = hash === TRACK_ORDER_HASH && !registrationLocked
   const showNotFound = !registrationLocked &&
-    ![isHome, isMenu, isDeliveries, isAbout, isCart, isCheckout, isReview, isTracking, AdminPage].some(Boolean)
+    ![isHome, isMenu, isDeliveries, isAbout, isCart, isCheckout, isReview, isTracking, showTrackOrder, AdminPage].some(Boolean)
   const showCart = isCart && !registrationLocked
   const showDeliveries = isDeliveries && !registrationLocked
   const showAbout = isAbout && !registrationLocked
@@ -81,6 +87,7 @@ function App() {
   if (isReview || isTracking || showNotFound || (isCheckout && !registrationLocked)) mainClass = 'public-checkout'
   if (showDeliveries) mainClass = 'public-deliveries'
   if (showAbout) mainClass = 'public-about'
+  if (showTrackOrder) mainClass = 'public-checkout public-track-order'
 
   useEffect(() => {
     function updateRoute() {
@@ -96,12 +103,12 @@ function App() {
   useEffect(() => {
     if (previousHash.current === hash) return
     previousHash.current = hash
-    if (!(isMenu || isCart || isCheckout || isReview || isTracking)) return
+    if (!(isMenu || isCart || isCheckout || isReview || isTracking || showTrackOrder)) return
     if (isMenu && document.activeElement?.matches('.public-search input')) return
 
     const destination = isMenu ? main.current : main.current?.querySelector('h1')
     destination?.focus({ preventScroll: true })
-  }, [hash, isMenu, isCart, isCheckout, isReview, isTracking])
+  }, [hash, isMenu, isCart, isCheckout, isReview, isTracking, showTrackOrder])
 
   useEffect(() => {
     if (!shouldLoadCatalog || nextOffset === null || error) return
@@ -187,10 +194,18 @@ function App() {
     setRegistration({ pending: true })
     const result = await request
     if (result.receipt) {
+      const { trackingToken } = result.receipt
+      setRecentOrder({
+        trackingToken,
+        name: review.order.customer.name,
+        universityName: review.universityName,
+        deliveryReference: review.order.deliveryReference,
+        requestedFor: review.order.requestedFor,
+      })
       dispatch({ type: 'clear' })
       setCheckoutDraft(emptyCheckoutDraft)
       resetReview()
-      window.location.hash = trackingPrefix + result.receipt.trackingToken
+      window.location.hash = TRACKING_PREFIX + trackingToken
     } else {
       setRegistration(result)
     }
@@ -200,7 +215,8 @@ function App() {
 
   let orderScreen
   if (isTracking) {
-    orderScreen = <OrderTracking key={hash} token={hash.slice(trackingPrefix.length)} />
+    const token = hash.slice(TRACKING_PREFIX.length)
+    orderScreen = <OrderTracking key={hash} token={token} checkoutDetails={recentOrder?.trackingToken === token ? recentOrder : null} />
   } else if (registrationLocked && !isReview) {
     orderScreen = (
       <div className="cart-summary">
@@ -238,6 +254,7 @@ function App() {
           isMenu={isMenu}
           isDeliveries={isDeliveries}
           isAbout={isAbout}
+          isTrackOrder={showTrackOrder}
           isCart={isCart}
           cart={cart}
           searchQuery={searchQuery}
@@ -257,6 +274,7 @@ function App() {
         {showCart && <CartPage products={products} cart={cart} onChange={updateCart} />}
         {showDeliveries && <EntregasPage />}
         {showAbout && <NosotrosPage />}
+        {showTrackOrder && <TrackOrderPage />}
         {showNotFound && <NotFoundPage />}
         {shouldLoadCatalog && isHome && (
           <HomePage

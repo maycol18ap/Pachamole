@@ -8,6 +8,7 @@ import { createProductsRouter } from "./modules/catalog/products.routes.js";
 import { createUniversitiesRouter } from "./modules/catalog/universities.routes.js";
 import { createOrdersRouter } from "./modules/orders/orders.routes.js";
 import { createTrackingRouter } from "./modules/orders/tracking.routes.js";
+import { createPublicReviewsRouter } from "./modules/orders/reviews.routes.js";
 import { createAdminRouter } from "./modules/admin/admin.routes.js";
 import { handleApiError, handleApiNotFound } from "./middleware/api-errors.js";
 import { prisma } from "./config/prisma.js";
@@ -25,6 +26,8 @@ export function createApp(apiRouter, database = prisma, adminOptions, mediaStora
     mediaStorage,
   }));
   app.use(cors({ origin: "http://localhost:5173" }));
+  app.use("/api", createTrackingRouter(database, parseJson));
+  app.use("/api/reviews", createPublicReviewsRouter(database));
   app.use(parseJson);
   app.use("/api", healthRouter);
   app.use("/api", createProductsRouter(database, mediaStorage));
@@ -32,7 +35,6 @@ export function createApp(apiRouter, database = prisma, adminOptions, mediaStora
   app.use("/api/home-exam-notice", createHomeExamNoticeRouter(database));
   app.use("/api", createUniversitiesRouter(database));
   app.use("/api", createOrdersRouter(database));
-  app.use("/api", createTrackingRouter(database));
   if (apiRouter) {
     app.use("/api", apiRouter);
   }

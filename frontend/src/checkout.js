@@ -15,6 +15,18 @@ const laPazCalendar = new Intl.DateTimeFormat('en-CA', {
   day: '2-digit',
 })
 
+const laPazDateTime = new Intl.DateTimeFormat('es-BO', {
+  timeZone: 'America/La_Paz',
+  dateStyle: 'long',
+  timeStyle: 'short',
+  hourCycle: 'h23',
+})
+
+export function formatBoliviaDateTime(value) {
+  const timestamp = Date.parse(value)
+  return Number.isFinite(timestamp) ? laPazDateTime.format(timestamp) : null
+}
+
 export function boliviaDate(now = Date.now()) {
   return laPazCalendar.format(now)
 }

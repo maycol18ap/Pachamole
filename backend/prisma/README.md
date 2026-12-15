@@ -26,6 +26,14 @@ DATABASE_URL='invalido://usuario_ficticio:clave_ficticia@127.0.0.1/pachamole_dev
 
 Prisma declara las claves, relaciones y enums. La migración añade `CHECK` para montos, cantidades, subtotal por ítem, tamaño positivo, verificación bancaria y coherencia entre actor y administrador. Los tipos de evento y de entidad de auditoría se guardan como texto. El flujo de Express aplicará el mínimo de ítems, pago y evento inicial, el total entre tablas, la idempotencia del registro y las transiciones. El flujo de subida aplicará el límite de tamaño y el tipo real del comprobante.
 
+## Reconciliación de la migración de costos
+
+`20261204000000_production_costs` se recuperó de `demo/costos-produccion` porque ya figura como aplicada en el historial de Supabase de producción. Conserva el SQL original y el SHA-256 `9330851ca73268ed49d7f448b8c12a7ac0c291b9019949cbde5a74937c7dcddf`. Al preparar una base vacía, Prisma la aplica después de `20261203000000_order_requested_for_index` y antes de `20261206000000_delivery_coordination`. En producción, el registro y su checksum existente identifican la migración como aplicada. [SQL original restaurado](migrations/20261204000000_production_costs/migration.sql)
+
+`schema.prisma` representa `product_cost_sheets`, `product_cost_versions` y el campo opcional `order_items.cost_version_id`. Las claves foráneas compuestas vinculan cada referencia de versión con el mismo producto. Los pedidos de Express siguen creando ítems con ese campo en `NULL`. La reconciliación solo sincroniza el esquema y el historial versionado.
+
+PostgreSQL impide eliminar un producto que tenga una ficha o una versión de costos y un administrador que figure en una versión. También impide eliminar una versión que sea la actual de una ficha o que esté asociada a un ítem de pedido. Una futura baja debe considerar esas referencias. La desactivación permite conservar el historial sin borrar la fila.
+
 ## Cargar el catálogo de prueba
 
 Con el cliente Prisma generado y la migración aplicada según los pasos anteriores, ejecuta desde la raíz del repositorio.

@@ -1,5 +1,6 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { formatPrice } from '../cart.js'
+import { CART_HASH } from '../public-navigation.js'
 import ProductDetail, { Availability, ProductImage } from './ProductDetail.jsx'
 
 const categoryOrder = ['snacks', 'combos', 'refrescos', 'extras']
@@ -25,7 +26,7 @@ function menuSections(products, query) {
   return [...ordered, ...additional]
 }
 
-function ProductCard({ product, quantity, onInspect, onAdd }) {
+function ProductCard({ product, onInspect, onAdd }) {
   return (
     <article className="public-product">
       <Availability available={product.available} />
@@ -40,9 +41,6 @@ function ProductCard({ product, quantity, onInspect, onAdd }) {
       <div className="public-product-copy">
         <h3><button type="button" onClick={() => onInspect(product)}>{product.name}</button></h3>
         {product.description && <p>{product.description}</p>}
-        <p className="public-product-quantity" aria-live="polite">
-          {quantity > 0 && `En el carrito: ${quantity}`}
-        </p>
       </div>
       <div className="public-product-actions">
         <span className="public-price">{formatPrice(product.priceMinor)}</span>
@@ -64,11 +62,31 @@ export default function PublicMenu({
   products, cart, searchQuery, onClearSearch, loading, error, onRetry, onAdd,
 }) {
   const [inspectedItem, setInspectedItem] = useState(null)
+  const [recentAddition, setRecentAddition] = useState(null)
   const sectionHeadings = useRef(new Map())
   const query = searchText(searchQuery.trim())
   const ready = !loading && !error
   const sections = ready ? menuSections(products, query) : []
   const resultCount = sections.reduce((sum, section) => sum + section.items.length, 0)
+  let cartCount = 0
+  for (const quantity of cart.values()) cartCount += quantity
+
+  const addedProduct = recentAddition && cart.get(recentAddition.productId) > recentAddition.previousQuantity
+    ? recentAddition.name
+    : null
+
+  useEffect(() => {
+    if (!recentAddition) return
+
+    const timeout = window.setTimeout(() => setRecentAddition(null), 2800)
+    return () => window.clearTimeout(timeout)
+  }, [recentAddition])
+
+  function addFromMenu(product, quantity) {
+    const { productId, name } = product
+    setRecentAddition({ productId, name, previousQuantity: cart.get(productId) ?? 0 })
+    onAdd(product, quantity)
+  }
 
   return (
     <>
@@ -122,9 +140,8 @@ export default function PublicMenu({
               <ProductCard
                 key={product.productId}
                 product={product}
-                quantity={cart.get(product.productId)}
                 onInspect={setInspectedItem}
-                onAdd={onAdd}
+                onAdd={addFromMenu}
               />
             ))}
           </div>
@@ -146,8 +163,19 @@ export default function PublicMenu({
         </div>
       )}
 
+      <div className={cartCount > 0 ? 'public-menu-cart-bar' : 'public-visually-hidden'}>
+        <p role="status">
+          {cartCount > 0 && (
+            <span key={cartCount}>
+              {addedProduct ? `¡${addedProduct} añadido al carrito!` : 'Tu carrito está listo para revisar'}
+            </span>
+          )}
+        </p>
+        {cartCount > 0 && <a href={CART_HASH}>Ver carrito ({cartCount})</a>}
+      </div>
+
       {inspectedItem && (
-        <ProductDetail product={inspectedItem} onClose={() => setInspectedItem(null)} onAdd={onAdd} />
+        <ProductDetail product={inspectedItem} onClose={() => setInspectedItem(null)} onAdd={addFromMenu} />
       )}
     </>
   )

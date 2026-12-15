@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { boliviaDate, emptyCheckoutDraft, unavailableSlotMessage, validateCheckout } from '../src/checkout.js'
+import { boliviaDate, emptyCheckoutDraft, formatBoliviaDateTime, unavailableSlotMessage, validateCheckout } from '../src/checkout.js'
 
 const universities = [{ universityId: 'udi', name: 'UDI' }]
 const productId = '8507c03c-a41e-4451-b32a-21821d56b728'
@@ -20,6 +20,17 @@ const slots = [draft.requestedFor, '2026-12-04T18:30:00-04:00']
 function validate(changes, items = cart, available = slots) {
   return validateCheckout({ ...draft, ...changes }, universities, available, items, now)
 }
+
+test('muestra el horario solicitado en Bolivia aunque el dato venga en UTC', () => {
+  const localTime = formatBoliviaDateTime('2026-12-05T01:30:00Z')
+  assert.equal(localTime, formatBoliviaDateTime('2026-12-04T21:30:00-04:00'))
+  assert.match(localTime, /4 de diciembre de 2026.*21:30/)
+})
+
+test('deja el horario sin valor si falta la fecha solicitada o es inválida', () => {
+  assert.equal(formatBoliviaDateTime(undefined), null)
+  assert.equal(formatBoliviaDateTime('fecha inválida'), null)
+})
 
 test('prepara el pedido con la franja exacta de Express y la cantidad del carrito', () => {
   assert.deepEqual(validate(), {

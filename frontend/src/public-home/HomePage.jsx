@@ -1,15 +1,20 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import rider from '../assets/home/pacha_rider_531ca503.svg'
 import ProductDetail, { ProductImage } from '../public-menu/ProductDetail.jsx'
 import { MENU_HASH } from '../public-navigation.js'
 import HeroCarousel from './HeroCarousel.jsx'
 import HomeExamNotice from './HomeExamNotice.jsx'
+import HomeReviews from './HomeReviews.jsx'
 import { fetchHomeBannerPages } from '../services/home-banners.js'
 import { featuredProducts } from './home-catalog.js'
 
 export default function HomePage({ products, loading, error, onRetry, onMenuClick, onAdd }) {
   const [inspectedProductId, setInspectedProductId] = useState(null)
   const [banners, setBanners] = useState([])
+  const [riderInView, setRiderInView] = useState(false)
+  const riderArea = useRef(null)
+  const riderTrack = useRef(null)
+  const riderLink = useRef(null)
   const featured = featuredProducts(error ? [] : products)
   const inspectedProduct = products.find(({ productId }) => productId === inspectedProductId)
 
@@ -29,6 +34,34 @@ export default function HomePage({ products, loading, error, onRetry, onMenuClic
 
     loadBanners()
     return () => controller.abort()
+  }, [])
+
+  useEffect(() => {
+    const area = riderArea.current
+    const track = riderTrack.current
+    const link = riderLink.current
+    const layoutObserver = new ResizeObserver(() => {
+      const bounds = area.getBoundingClientRect()
+      const start = track.getBoundingClientRect()
+      const text = link.getBoundingClientRect()
+      const crossingY = text.top + text.height / 2 - (start.top + start.height / 2)
+
+      track.style.setProperty('--rider-left-x', `${bounds.left - start.left}px`)
+      track.style.setProperty('--rider-right-x', `${bounds.right - start.right}px`)
+      track.style.setProperty('--rider-cross-y', `${Math.min(crossingY, bounds.bottom - start.bottom)}px`)
+    })
+    const visibilityObserver = new IntersectionObserver(([entry]) => {
+      setRiderInView(entry.isIntersecting)
+    })
+
+    layoutObserver.observe(area)
+    layoutObserver.observe(track)
+    layoutObserver.observe(link)
+    visibilityObserver.observe(area)
+    return () => {
+      layoutObserver.disconnect()
+      visibilityObserver.disconnect()
+    }
   }, [])
 
   return (
@@ -83,13 +116,18 @@ export default function HomePage({ products, loading, error, onRetry, onMenuClic
 
       <HomeExamNotice />
 
-      <section className="public-home-rider" aria-label="Menú Pachamole">
-        <img src={rider} alt="" width="190" height="190" loading="lazy" />
-        <a href={MENU_HASH} onClick={onMenuClick}>
+      <section className="public-home-rider" ref={riderArea} aria-label="Menú Pachamole">
+        <div className="public-home-rider-track" ref={riderTrack} data-in-view={riderInView}>
+          <div className="public-home-rider-route">
+            <img src={rider} alt="" width="899" height="683" loading="lazy" />
+          </div>
+        </div>
+        <a ref={riderLink} href={MENU_HASH} onClick={onMenuClick}>
           Tu antojo favorito,
           <strong>a un <span>clic de distancia.</span></strong>
         </a>
       </section>
+      <HomeReviews />
       {inspectedProductId && (
         <ProductDetail
           product={inspectedProduct}

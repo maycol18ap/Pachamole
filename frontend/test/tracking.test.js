@@ -44,6 +44,15 @@ test('conserva la disponibilidad opcional del QR y construye la ruta del pedido'
   assert.ok(paymentQrUrl(token) === `/api/orders/track/${token}/payment-qr`)
 })
 
+test('conserva el indicador de reseña sin exponer campos de moderación en seguimiento', async (context) => {
+  const token = randomBytes(32).toString('base64url')
+  const delivered = { ...order, orderStatus: 'delivered', reviewSubmitted: true }
+  context.mock.method(globalThis, 'fetch', async () => Response.json({
+    ...delivered, review: { status: 'pending', comment: 'Comentario ficticio' },
+  }))
+  assert.deepEqual(await fetchTrackedOrder(token), delivered)
+})
+
 test('devuelve un error local si falla la conexión o la respuesta no trae el total esperado', async (context) => {
   const token = randomBytes(32).toString('base64url')
   const request = context.mock.method(globalThis, 'fetch', async () => {
@@ -80,11 +89,11 @@ test('conserva el código del conflicto y el mensaje de validación de Express',
   const token = randomBytes(32).toString('base64url')
   const file = new File(['contenido inválido'], 'ficticio.png', { type: 'image/png' })
   const request = context.mock.method(globalThis, 'fetch', async () => new Response(null, { status: 409 }))
-  await assert.rejects(uploadOrderReceipt(token, file), { status: 409 })
+  await assert.rejects(uploadOrderReceipt(token, file), { status: 409, uncertain: false })
 
   const message = 'El comprobante debe ser una imagen JPG o PNG válida.'
   request.mock.mockImplementation(async () => Response.json({ error: { message } }, { status: 415 }))
-  await assert.rejects(uploadOrderReceipt(token, file), { status: 415, message })
+  await assert.rejects(uploadOrderReceipt(token, file), { status: 415, message, uncertain: false })
   assert.equal(request.mock.callCount(), 2)
 })
 
@@ -96,9 +105,9 @@ test('una subida sin confirmación no se reenvía automáticamente', async (cont
   })
 
   const message = /No pudimos confirmar si se recibió el comprobante/
-  await assert.rejects(uploadOrderReceipt(token, file), message)
+  await assert.rejects(uploadOrderReceipt(token, file), { message, uncertain: true })
   assert.equal(request.mock.callCount(), 1)
   request.mock.mockImplementation(async () => new Response(null, { status: 201 }))
-  await assert.rejects(uploadOrderReceipt(token, file), message)
+  await assert.rejects(uploadOrderReceipt(token, file), { message, status: 201, uncertain: true })
   assert.equal(request.mock.callCount(), 2)
 })

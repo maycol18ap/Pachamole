@@ -75,9 +75,9 @@ Usa datos ficticios y el entorno local del primer arranque. En la pestaña Red d
 
 Para comprobar el reintento, simula un fallo de red en el POST. Restablece la conexión y usa «Reintentar registro». Compara el cuerpo y la cabecera `Idempotency-Key` de ambas solicitudes en la pestaña Red. Un fallo conserva el carrito. Ante una respuesta no confirmada, el intento original queda abierto hasta que Express confirme o rechace el registro. El borrador y el intento viven en memoria durante la navegación por hashes y se pierden al recargar la página.
 
-Tras el `201`, se vacía el carrito y se abre `#/pedido/<token>`. El seguimiento muestra el ID público, el total de comida consultado en Express, «Registrado» y «Pago pendiente». Para habilitar el QR de monto abierto en local, coloca la imagen de cobro en `backend/.private/payment-qr/`, define `PAYMENT_QR_FILE` en `backend/.env` y reinicia Express. Al sustituir la imagen, reinicia Express para cargar la nueva versión.
+Tras el `201`, se vacía el carrito y se abre el pago por QR en `#/pedido/<token>`. «Ver estado de mi pedido» muestra el ID público, el total de comida consultado en Express, «Registrado» y «Pago pendiente». Para habilitar el QR de monto abierto en local, coloca la imagen de cobro en `backend/.private/payment-qr/`, define `PAYMENT_QR_FILE` en `backend/.env` y reinicia Express. Al sustituir la imagen, reinicia Express para cargar la nueva versión.
 
-1. Pulsa «Copiar enlace privado». Cierra la sesión de prueba y abre el enlace en una ventana privada. Comprueba que siga mostrando el mismo pedido.
+1. Abre «Ver estado de mi pedido» y pulsa «Copiar enlace de seguimiento». Abre el enlace en una ventana privada y comprueba que muestre el mismo pedido.
 2. Recarga el seguimiento. En la pestaña Red debe aparecer un GET de seguimiento y, si está disponible, un GET de la imagen del QR. El pago debe seguir pendiente.
 3. Sustituye el token por el ID público. Express debe responder `404` y la página debe mostrar «Pedido no encontrado».
 4. Abre el enlace de nuevo con Express detenido. La consulta debe mostrar un error con «Reintentar». Vuelve a iniciar Express y comprueba que el botón recupere el pedido.
@@ -88,9 +88,9 @@ Al preparar evidencia de prueba, omite el enlace privado, el token y las captura
 
 «Contactar con cocina» usa `VITE_KITCHEN_WHATSAPP_NUMBER` cuando cocina tiene un número público propio. Si cocina atiende en el número general, deja esa variable vacía y define `VITE_WHATSAPP_NUMBER`. Configura los valores en `frontend/.env.local`. Usa el formato internacional con código de país (591 para Bolivia), entre 8 y 15 dígitos, sin `+`, ceros iniciales, espacios ni separadores. Si el número seleccionado es inválido o falta, Seguimiento oculta el botón. Reinicia Vite o recompila después de cambiar la configuración.
 
-1. Abre un pedido ficticio y cambia un estado desde administración en el entorno local. La pantalla conserva los estados anteriores hasta que pulses «Actualizar estado». En la pestaña Red, comprueba que esa acción hace un solo GET y muestra el cambio de Express. Con red lenta, un doble clic también debe generar un solo GET.
+1. Abre un pedido ficticio y cambia un estado desde administración en el entorno local. En una pestaña visible, Seguimiento consulta automáticamente cada 15 segundos. Cambia de pestaña para comprobar que las consultas se pausan y se reanudan al volver. «Actualizar estado» permite consultar enseguida.
 2. Simula un fallo de conexión durante la actualización. Deben conservarse ambos estados, aparecer el aviso de error y quedar disponible el botón para reintentar. Restablece la conexión y pulsa «Actualizar estado» de nuevo.
-3. Con un comprobante seleccionado y red lenta, inicia una actualización y comprueba que el envío está deshabilitado. Cuando termine, inicia el envío y comprueba que «Actualizar estado» está deshabilitado hasta que concluya la operación.
+3. Con un comprobante seleccionado y red lenta, comprueba que puedes iniciar el envío aunque haya una consulta automática en curso. Durante el envío, el seguimiento espera el resultado del POST antes de volver a consultar automáticamente.
 4. En móvil, pulsa «Contactar con cocina» desde Seguimiento. Con ambos números configurados, debe abrir el número propio de cocina. Deja `VITE_KITCHEN_WHATSAPP_NUMBER` vacío y reinicia Vite para probar el número general. El botón «Contactar por WhatsApp» de un pedido activo en `#/admin/pedidos` usa el teléfono de la cola autenticada y añade `591` si tiene ocho dígitos.
 5. Comprueba que cada mensaje aparece como borrador y que su único dato variable es el ID público. El clic abre `wa.me` y conserva la cantidad de pedidos, el pago y la entrega.
 6. Deja ambos números vacíos y reinicia Vite. El seguimiento y la actualización siguen disponibles y el botón de contacto con cocina desaparece. Repite con un número de cocina inválido y un número general válido.
@@ -100,9 +100,9 @@ Al preparar evidencia de prueba, omite el enlace privado, el token y las captura
 Abre el seguimiento de un pedido de prueba registrado con pago pendiente. Usa una imagen ficticia JPG o PNG de hasta 5 MiB y comprueba que el QR indica el pago de productos y el envío se paga por separado.
 
 1. Selecciona un archivo de otro formato o de más de 5 MiB. Aparece un error al seleccionarlo y el botón queda deshabilitado. Si una imagen aparenta ser JPG o PNG pero el contenido es inválido, Express devuelve el error y el formulario conserva el archivo.
-2. Selecciona una imagen válida y pulsa «Subir comprobante» dos veces seguidas. En la pestaña Red comprueba un solo POST y una respuesta `201`. El total de comida se conserva y aparece «Comprobante recibido. Pago en revisión».
-3. Recarga la página. El GET de seguimiento vuelve a mostrar «Pago en revisión» y el formulario sigue disponible mientras el pedido esté registrado.
-4. Para probar un fallo de red, bloquea el POST después de cargar el seguimiento. Comprueba el aviso de recepción sin confirmar. Restablece la conexión y verifica que no salga otro POST hasta pulsar «Reintentar envío» con el archivo seleccionado.
+2. Selecciona una imagen válida y pulsa «Enviar comprobante» dos veces seguidas. En la pestaña Red comprueba un solo POST y una respuesta `201`. Aparece la confirmación con «Pago en revisión».
+3. Abre el seguimiento o recarga la página. Comprueba que aparezca «Recibimos tu comprobante. Estamos verificando el pago.» y que desaparezca el formulario.
+4. Para probar un fallo de red, bloquea la respuesta al POST. El frontend consulta el estado antes de mostrar la opción de reintentar. Si Express confirma «Pago en revisión», el seguimiento muestra la recepción y quita el formulario. Si el pago sigue pendiente, puedes reintentar con el archivo seleccionado.
 5. Con el formulario abierto, cancela el pedido ficticio desde administración o prepara ese cambio en la base local descartable. Intenta subir la imagen. Tras el `409`, debe salir un GET que muestre «Cancelado» y desaparezca el formulario.
 
 ## Comandos del frontend
