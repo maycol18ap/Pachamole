@@ -3,6 +3,7 @@ import AdminConsole from './admin/AdminConsole.jsx'
 import AdminLogin from './admin/AdminLogin.jsx'
 import OrderQueueView from './admin-orders/OrderQueueView.jsx'
 import { deliveryTime, universityLabels } from './admin-orders/order-display.js'
+import { ordersRefreshInterval, watchAdminOrderUpdates } from './admin-orders/order-updates.js'
 import { formatPrice } from './cart.js'
 import { orderLabels, paymentLabels } from './order-status.js'
 import { fetchAdminOrders, fetchAdminReceipt, logoutAdmin, updateAdminOrder } from './services/admin.js'
@@ -316,6 +317,8 @@ function OrdersPanel({ onSessionEnd }) {
   const [action, setAction] = useState(null)
   const logoutRequest = useRef(null)
   const orderRequest = useRef(null)
+  const refreshOrders = useRef(null)
+  const listRevision = useRef(0)
   const results = useRef(null)
   const current = result?.query === query ? result : null
   const selectedId = selection?.order.id
@@ -327,21 +330,54 @@ function OrdersPanel({ onSessionEnd }) {
   useEffect(() => {
     const controller = new AbortController()
     const { signal } = controller
-    queueMicrotask(async () => {
+    let loading = false
+    let pending = false
+    let hasPage = false
+    let retryTimer
+
+    async function refresh() {
       if (signal.aborted) return
+      pending = true
+      if (loading || orderRequest.current || logoutRequest.current) return
+      pending = false
+      loading = true
+      window.clearTimeout(retryTimer)
+      const revision = listRevision.current
       try {
-        const page = await fetchAdminOrders(query, signal)
+        const page = await fetchAdminOrders(query, AbortSignal.any([signal, AbortSignal.timeout(12_000)]))
         if (signal.aborted) return
+        if (listRevision.current !== revision) {
+          pending = true
+          return
+        }
+        hasPage = true
         setAttentionCount(page.attentionCount)
         setResult({ query, page })
       } catch (cause) {
         if (signal.aborted) return
-        if (cause.status === 401) onSessionEnd()
-        else setResult({ query, error: cause.message })
+        if (cause.status === 401) {
+          pending = false
+          onSessionEnd()
+          return
+        }
+        if (!hasPage) setResult({ query, error: cause.message })
+        if (!document.hidden) retryTimer = window.setTimeout(refresh, ordersRefreshInterval)
+      } finally {
+        loading = false
+        if (pending) queueMicrotask(refresh)
       }
-    })
-    return () => controller.abort()
+    }
+
+    refreshOrders.current = refresh
+    queueMicrotask(refresh)
+    return () => {
+      refreshOrders.current = null
+      controller.abort()
+      window.clearTimeout(retryTimer)
+    }
   }, [query, onSessionEnd])
+
+  useEffect(() => watchAdminOrderUpdates(() => refreshOrders.current?.(), onSessionEnd), [onSessionEnd])
 
   useEffect(() => () => {
     logoutRequest.current?.abort()
@@ -361,6 +397,7 @@ function OrdersPanel({ onSessionEnd }) {
     const controller = new AbortController()
     const { signal } = controller
     orderRequest.current = controller
+    listRevision.current += 1
     setAction({ id: order.id, resource, pending: true })
     try {
       const confirmed = await updateAdminOrder(order.id, resource, data, signal)
@@ -371,14 +408,19 @@ function OrdersPanel({ onSessionEnd }) {
       setSelection((selected) => selected?.order.id === order.id
         ? { ...selected, order: { ...order, ...changes } }
         : selected)
+      setResult((snapshot) => snapshot?.query === query && snapshot.page
+        ? { ...snapshot, page: { ...snapshot.page, orders: snapshot.page.orders.map((item) => (
+          item.id === order.id ? { ...item, ...changes } : item
+        )) } }
+        : snapshot)
       setAction({ id: order.id, saved: true })
-      setQuery((currentQuery) => ({ ...currentQuery }))
     } catch (cause) {
       if (signal.aborted) return
       if (cause.status === 401) onSessionEnd(cause.message)
       else setAction({ id: order.id, error: cause.details?.map(({ message }) => message).join(' ') || cause.message })
     } finally {
       orderRequest.current = null
+      if (!signal.aborted) refreshOrders.current?.()
     }
   }
 
@@ -412,7 +454,10 @@ function OrdersPanel({ onSessionEnd }) {
     } catch (cause) {
       if (controller.signal.aborted) return
       if (cause.status === 401) onSessionEnd()
-      else setLogout({ error: cause.message })
+      else {
+        setLogout({ error: cause.message })
+        queueMicrotask(() => refreshOrders.current?.())
+      }
     } finally {
       logoutRequest.current = null
     }
