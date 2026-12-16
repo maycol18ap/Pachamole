@@ -209,7 +209,7 @@ Desde F3-06 (#32), React abre `#/pedido/<token>` con el token del `201`. Al entr
 
 Sirve la imagen del QR de cobro estático de monto abierto al presentar un token válido de un pedido con `orderStatus: pending`, `paymentStatus: pending` y `foodTotalMinor` mayor que cero. Devuelve `200 image/png` con `Cache-Control: no-store`. Si el token es inválido, el pedido ya no admite el pago o la imagen no está disponible, devuelve `404 NOT_FOUND`. La ruta admite 120 consultas por minuto por IP y por proceso.
 
-Define `PAYMENT_QR_FILE` con una ruta privada absoluta o relativa a `backend/`. Express carga al arrancar una imagen JPEG o PNG de una sola página, de hasta 2 MiB y 16 millones de píxeles, y entrega el contenido como PNG. React muestra el total de productos para que el cliente lo ingrese en el banco. El envío se coordina y se paga por separado. La consulta del QR, el pago y la subida del comprobante mantienen la verificación manual en Administración.
+Express lee la imagen privada desde Supabase Storage en cada consulta autorizada. Admite JPEG o PNG de una sola página, hasta 2 MiB y 16 millones de píxeles, y entrega el contenido como PNG. React muestra el total de productos para que el cliente lo ingrese en el banco. El envío se coordina y se paga por separado. [Configurar y sustituir el QR](../planning/ejecuciones/persistencia-archivos-pago.md#subir-o-sustituir-el-qr-autorizado).
 
 ## POST /api/orders/track/:token/receipt
 
@@ -220,14 +220,15 @@ Define `PAYMENT_QR_FILE` con una ruta privada absoluta o relativa a `backend/`. 
 | HTTP | Código | Cuándo aplica |
 | --- | --- | --- |
 | `404` | `NOT_FOUND` | Token inválido o desconocido. |
-| `409` | `CONFLICT` | El estado impide adjuntar o cambió durante la operación. Si la verificación del pago o la cancelación del pedido se confirma primero, la subida conserva ese estado y no deja archivo, registro de comprobante ni evento `receipt_uploaded`. |
+| `409` | `CONFLICT` | El estado impide adjuntar o cambió durante la operación. Si la verificación o la cancelación se confirma primero, se conserva ese estado y la subida no registra un comprobante ni un evento `receipt_uploaded`. Express intenta retirar el objeto tras comprobar su referencia. |
 | `413` | `PAYLOAD_TOO_LARGE` | El archivo supera 5 MiB. |
 | `415` | `UNSUPPORTED_MEDIA_TYPE` | El cuerpo no es multipart o el contenido no es un JPG o PNG válido dentro del límite de píxeles. |
 | `422` | `VALIDATION_ERROR` | Falta el archivo o el formulario multipart incumple el contrato. |
+| `503` | `MEDIA_STORAGE_UNAVAILABLE` | Storage está indisponible o rechaza la escritura. Se conservan el estado, los registros de comprobantes y la auditoría previos. |
 
 **Respuesta.** `201 Created` con `Cache-Control: no-store` y un cuerpo como `{"publicId":"PM-DEMO-001","orderStatus":"pending","paymentStatus":"under_review"}`. La primera subida válida cambia el pago a `under_review`. Una subida posterior admitida conserva ese estado y crea otro adjunto. Express guarda los metadatos, la asociación al pago y la auditoría en una transacción. La verificación bancaria corresponde a administración.
 
-**Almacenamiento local.** Por defecto, Express escribe en `backend/.private/receipts`, ignorado por Git. Para cambiarlo, define `RECEIPT_STORAGE_DIR` en `backend/.env` o en el entorno del proceso. Usa una ruta absoluta fuera de cualquier raíz web y restringe el acceso al usuario del servicio mediante permisos del sistema (ACL en Windows). Express genera un nombre aleatorio, guarda la clave en `Receipt` y excluye esa clave de las respuestas públicas. El directorio carece de montaje estático y el endpoint solo admite subida. Las pruebas usan un directorio temporal y se ejecutan con `pnpm --dir backend test`.
+Express guarda el archivo privado en Supabase Storage antes de iniciar la transacción. La clave almacenada en `Receipt.storageKey` sigue siendo un UUID que solo usa el backend. Los resultados de commit inciertos o las compensaciones fallidas se revisan con el procedimiento de reconciliación. [Transición y reconciliación](../planning/ejecuciones/persistencia-archivos-pago.md#diagnosticar-y-recuperar-comprobantes-anteriores).
 
 ## Reseñas de pedidos entregados
 
@@ -311,9 +312,9 @@ Cada confirmación actualiza la tarjeta con los campos devueltos por Express. Lo
 
 ### GET /api/admin/orders/:id/receipts/:receiptId
 
-**Implementado en F4-04 (#45).** Requiere sesión administrativa vigente. Entrada con ambos UUID en el path, sin cuerpo. Express comprueba que el comprobante pertenece al pedido antes de consultar el almacenamiento privado configurado por #43.
+**Implementado en F4-04 (#45).** Requiere sesión administrativa vigente. Entrada con ambos UUID en el path, sin cuerpo. Express comprueba que el comprobante pertenece al pedido antes de consultar Supabase Storage.
 
-La respuesta `200 OK` incluye el archivo con `Content-Disposition: inline`, `Cache-Control: no-store` y `Content-Type: image/jpeg` o `image/png`. Una sesión ausente, inválida, vencida, revocada o de un admin inactivo devuelve `401 ADMIN_SESSION_REQUIRED`. Un pedido inexistente, un UUID inválido, un comprobante inexistente o de otro pedido y un archivo ausente devuelven el mismo `404 NOT_FOUND` con el mensaje «Comprobante no encontrado.».
+La respuesta `200 OK` incluye el archivo con `Content-Disposition: inline`, `Cache-Control: no-store` y `Content-Type: image/jpeg` o `image/png`. Una sesión ausente, inválida, vencida, revocada o de un admin inactivo devuelve `401 ADMIN_SESSION_REQUIRED`. Un pedido inexistente, un UUID inválido, un comprobante inexistente o de otro pedido y un archivo ausente devuelven el mismo `404 NOT_FOUND` con el mensaje «Comprobante no encontrado.». Un fallo de acceso a Storage devuelve `503 MEDIA_STORAGE_UNAVAILABLE`.
 
 ### PATCH /api/admin/orders/:id/payment
 

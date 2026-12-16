@@ -9,16 +9,19 @@ import { PrismaClient } from "@prisma/client";
 import sharp from "sharp";
 import { assertLocalDatabase, getLocalDatabaseName } from "../prisma/local-database.js";
 import { createApp } from "../src/app.js";
+import { getPaymentStorage } from "../src/modules/orders/payment-storage.js";
+import { startPaymentStorageFixture } from "./helpers/payment-storage-fixture.js";
 
 const token = randomBytes(32).toString("base64url");
 const tokenHash = createHash("sha256").update(token).digest("hex");
 
-async function setup(t) {
-  const order = { id: "order-test", publicId: "PM-DEMO-001", orderStatus: "pending" };
+async function setup(t, paymentStorage) {
+  const order = { id: randomUUID(), publicId: "PM-DEMO-001", orderStatus: "pending", foodTotalMinor: 1400 };
   const state = { paymentStatus: "pending", receipts: [], events: [], updates: 0 };
   const currentOrder = () => ({ ...order, payment: { paymentStatus: state.paymentStatus } });
   const db = {
     order: { findUnique: async ({ where }) => where.trackingTokenHash === tokenHash ? currentOrder() : null },
+    receipt: { findUnique: async ({ where }) => state.receipts.find(({ storageKey }) => storageKey === where.storageKey) },
     $transaction: async (action, options) => {
       assert.deepEqual(options, { isolationLevel: "Serializable" });
       return action({
@@ -36,23 +39,21 @@ async function setup(t) {
       });
     },
   };
-  return { ...await startReceiptApp(t, db), order, state, db };
+  return { ...await startReceiptApp(t, db, paymentStorage), order, state, db };
 }
 
-async function startReceiptApp(t, db) {
+async function startReceiptApp(t, db, paymentStorage) {
   const directory = await mkdtemp(join(tmpdir(), "pachamole-receipts-"));
-  const previousDirectory = process.env.RECEIPT_STORAGE_DIR;
-  process.env.RECEIPT_STORAGE_DIR = directory;
   t.after(async () => {
-    if (previousDirectory === undefined) delete process.env.RECEIPT_STORAGE_DIR;
-    else process.env.RECEIPT_STORAGE_DIR = previousDirectory;
     for (const name of await readdir(directory)) await unlink(join(directory, name));
     await rmdir(directory);
   });
 
-  const server = createApp(undefined, db).listen(0, "127.0.0.1");
+  const configured = paymentStorage === undefined ? getPaymentStorage({ RECEIPT_STORAGE_DIR: directory }) : paymentStorage;
+  const server = createApp(undefined, db, undefined, undefined, configured).listen(0, "127.0.0.1");
   await once(server, "listening");
-  t.after(() => new Promise((resolve) => server.close(resolve)));
+  const close = () => new Promise((resolve) => server.close(resolve));
+  t.after(close);
   const base = `http://127.0.0.1:${server.address().port}`;
   const tracking = (value) => `${base}/api/orders/track/${value}`;
   function upload(bytes, value = token) {
@@ -60,7 +61,7 @@ async function startReceiptApp(t, db) {
     if (bytes) body.append("receipt", new Blob([bytes], { type: "image/png" }), "cliente.png");
     return fetch(`${tracking(value)}/receipt`, { method: "POST", body, signal: AbortSignal.timeout(5000) });
   }
-  return { directory, base, tracking, upload };
+  return { directory, base, tracking, upload, close };
 }
 
 function fakeImage(format) {
@@ -145,6 +146,128 @@ test("bloquea un pedido cancelado o un pago verificado y retira el archivo si fa
   assert.equal(state.paymentStatus, "pending");
 });
 
+test("Storage privado conserva los bytes y el visor autoriza antes de leer, incluso tras reemplazar Express", async (t) => {
+  const storage = await startPaymentStorageFixture(t);
+  const receiptId = randomUUID();
+  const original = await setup(t, storage.connect());
+  const { db, order, state } = original;
+  const bytes = await fakeImage("jpeg");
+  storage.objects.set("qr/qr-pachamole.png", { bytes, contentType: "image/jpeg" });
+  const qr = await fetch(`${original.tracking(token)}/payment-qr`);
+  assert.equal(qr.status, 200);
+  assert.equal(qr.headers.get("Content-Type"), "image/png");
+  assert.equal((await original.upload(bytes)).status, 201);
+  const [{ storageKey }] = state.receipts;
+  const path = `comprobantes/${storageKey}`;
+  const url = `/api/admin/orders/${order.id}/receipts/${receiptId}`;
+  const Cookie = `pachamole_admin_session=${randomBytes(32).toString("base64url")}`;
+  const findReference = db.receipt.findUnique;
+  db.receipt.findUnique = async (query) => query.where.storageKey ? findReference(query) :
+    (query.where.id === receiptId && query.where.paymentOrderId === order.id ? state.receipts[0] : null);
+  db.adminSession = { findUnique: async () => ({
+    adminId: randomUUID(), expiresAt: new Date(Date.now() + 60_000), lastActivityAt: new Date(),
+  }) };
+  assert.deepEqual(storage.objects.get(path), { bytes, contentType: "image/jpeg" });
+  assert.deepEqual(await readdir(original.directory), []);
+  assert.equal((await fetch(`${storage.origin}/storage/v1/object/public/pagos-privados/${path}`)).status, 401);
+  assert.equal((await fetch(`${original.base}${url}`)).status, 401);
+  const before = await fetch(`${original.base}${url}`, { headers: { Cookie } });
+  assert.deepEqual(Buffer.from(await before.arrayBuffer()), bytes);
+  await original.close();
+
+  const replacement = await startReceiptApp(t, db, storage.connect());
+  assert.notEqual(replacement.directory, original.directory);
+  assert.equal((await fetch(`${replacement.base}${url}`)).status, 401);
+  const read = () => fetch(`${replacement.base}${url}`, { headers: { Cookie } });
+  const viewer = await read();
+  assert.equal(viewer.status, 200);
+  assert.equal(viewer.headers.get("Cache-Control"), "no-store");
+  assert.equal(viewer.headers.get("Content-Disposition"), "inline");
+  assert.equal(viewer.headers.get("Content-Type"), "image/jpeg");
+  assert.deepEqual(Buffer.from(await viewer.arrayBuffer()), bytes);
+  assert.equal(state.paymentStatus, "under_review");
+  assert.equal(state.events[0].eventType, "receipt_uploaded");
+  storage.faults.unavailable = true;
+  assert.equal((await read()).status, 503);
+  storage.faults.unavailable = false;
+  storage.objects.delete(path);
+  assert.equal((await read()).status, 404);
+});
+
+test("credenciales, cuota, disponibilidad y visibilidad impiden registrar una subida fallida", async (t) => {
+  const storage = await startPaymentStorageFixture(t);
+  const bytes = await fakeImage("png");
+  const { upload, state, directory } = await setup(t, storage.connect());
+  for (const fault of ["unavailable", "quota", "public"]) {
+    storage.faults[fault] = true;
+    const response = await upload(bytes);
+    assert.equal(response.status, 503);
+    assert.equal((await response.json()).error.code, "MEDIA_STORAGE_UNAVAILABLE");
+    storage.faults[fault] = false;
+  }
+  const badCredentials = await setup(t, storage.connect("sb_secret_incorrecta"));
+  assert.equal((await badCredentials.upload(bytes)).status, 503);
+  assert.equal(badCredentials.state.paymentStatus, "pending");
+
+  const withoutStorage = getPaymentStorage({ NODE_ENV: "production", RECEIPT_STORAGE_DIR: directory });
+  assert.equal(withoutStorage, null);
+  const production = await setup(t, withoutStorage);
+  assert.equal((await production.upload(bytes)).status, 503);
+  assert.deepEqual(await readdir(production.directory), []);
+  assert.equal(getPaymentStorage({ RAILWAY_ENVIRONMENT_ID: "synthetic" }), null);
+  assert.equal(getPaymentStorage({ SUPABASE_MEDIA_SECRET_KEY: "invalid" }), null);
+  assert.deepEqual(state.receipts, []);
+  assert.deepEqual(state.events, []);
+  assert.equal(state.paymentStatus, "pending");
+  assert.equal(storage.objects.size, 0);
+  assert.deepEqual(await readdir(directory), []);
+
+  const key = randomUUID();
+  const path = `comprobantes/${key}`;
+  storage.objects.set(path, { bytes, contentType: "image/png" });
+  await assert.rejects(storage.connect().writeReceipt(key, await fakeImage("jpeg"), "image/jpeg"));
+  assert.deepEqual(storage.objects.get(path), { bytes, contentType: "image/png" });
+});
+
+test("compensa rechazos de BD y conserva el objeto cuando el resultado del commit o la referencia son inciertos", async (t) => {
+  const storage = await startPaymentStorageFixture(t);
+  const bytes = await fakeImage("png");
+  const rejected = await setup(t, storage.connect());
+  rejected.db.$transaction = async () => { throw new Error("Rollback antes de confirmar"); };
+  assert.equal((await rejected.upload(bytes)).status, 500);
+  assert.equal(storage.objects.size, 0);
+  assert.equal(rejected.state.paymentStatus, "pending");
+
+  storage.faults.remove = true;
+  assert.equal((await rejected.upload(bytes)).status, 500);
+  assert.equal(storage.objects.size, 1);
+  storage.faults.remove = false;
+
+  rejected.db.receipt.findUnique = async () => { throw new Error("Consulta de referencia indisponible"); };
+  assert.equal((await rejected.upload(bytes)).status, 500);
+  assert.equal(storage.objects.size, 2);
+
+  const committed = await setup(t, storage.connect());
+  const commit = committed.db.$transaction;
+  committed.db.$transaction = async (...args) => { await commit(...args); throw new Error("Respuesta de commit perdida"); };
+  assert.equal((await committed.upload(bytes)).status, 201);
+  assert.equal(storage.objects.size, 3);
+  assert.equal(committed.state.receipts.length, 1);
+
+  const unknown = await setup(t, storage.connect());
+  const transaction = unknown.db.$transaction;
+  unknown.db.$transaction = async (...args) => {
+    await transaction(...args);
+    unknown.state.receipts.length = 0;
+    unknown.state.events.length = 0;
+    unknown.state.paymentStatus = "pending";
+    throw new Error("Resultado de commit incierto");
+  };
+  assert.equal((await unknown.upload(bytes)).status, 500);
+  assert.equal(storage.objects.size, 4);
+  assert.equal(unknown.state.paymentStatus, "pending");
+});
+
 const databaseUrl = process.env.PACHAMOLE_ORDERS_TEST_DATABASE_URL;
 test("PostgreSQL persiste el comprobante y respeta los cambios concurrentes del pedido y del pago", {
   skip: !databaseUrl && "Define PACHAMOLE_ORDERS_TEST_DATABASE_URL con una base local descartable y migrada",
@@ -180,6 +303,7 @@ test("PostgreSQL persiste el comprobante y respeta los cambios concurrentes del 
   let changeDuringUpload;
   const appDb = {
     order: uploadDb.order,
+    receipt: uploadDb.receipt,
     $transaction(action, options) {
       return uploadDb.$transaction(async (tx) => {
         await changeDuringUpload?.(tx);

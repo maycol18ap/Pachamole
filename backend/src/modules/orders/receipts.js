@@ -1,20 +1,15 @@
 import { randomUUID } from "node:crypto";
-import { mkdir, open, readFile, unlink } from "node:fs/promises";
-import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import multer from "multer";
 import sharp from "sharp";
 import { ValidationError } from "../../middleware/api-errors.js";
+import { maxReceiptBytes, paymentStorageUnavailable } from "./payment-storage.js";
 
-const maxSize = 5 * 1024 * 1024;
 const pngSignature = Buffer.from("89504e470d0a1a0a", "hex");
 const jpegSignature = Buffer.from("ffd8ff", "hex");
-const defaultDirectory = fileURLToPath(new URL("../../../.private/receipts/", import.meta.url));
-const storageDirectory = () => process.env.RECEIPT_STORAGE_DIR || defaultDirectory;
 const parseReceipt = multer({
   storage: multer.memoryStorage(),
   // Multer signals the limit when it is reached, so allow one extra byte.
-  limits: { fileSize: maxSize + 1, files: 1, fields: 0, parts: 2 },
+  limits: { fileSize: maxReceiptBytes + 1, files: 1, fields: 0, parts: 2 },
 }).single("receipt");
 
 function fail(res, status, code, message) {
@@ -29,17 +24,13 @@ function acceptsReceipt(orderStatus, paymentStatus) {
   return orderStatus === "pending" && ["pending", "under_review"].includes(paymentStatus);
 }
 
-export async function loadReceiptFile(storageKey) {
-  // The upload stores a generated UUID as the filename.
+export async function loadReceiptFile(storage, { storageKey, contentType }) {
+  // The database stores the UUID only. The adapter supplies the private path.
   if (!/^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/.test(storageKey) || storageKey.length !== 36) {
     return null;
   }
-  try {
-    return await readFile(join(storageDirectory(), storageKey));
-  } catch (error) {
-    if (["ENOENT", "ENOTDIR", "EISDIR"].includes(error.code)) return null;
-    throw error;
-  }
+  if (!storage) throw paymentStorageUnavailable();
+  return storage.readReceipt(storageKey, contentType);
 }
 
 export function readReceipt(req, res, next) {
@@ -50,7 +41,7 @@ export function readReceipt(req, res, next) {
   }
 
   return parseReceipt(req, res, (error) => {
-    if (error?.code === "LIMIT_FILE_SIZE" || req.file?.size > maxSize) {
+    if (error?.code === "LIMIT_FILE_SIZE" || req.file?.size > maxReceiptBytes) {
       return fail(res, 413, "PAYLOAD_TOO_LARGE", "El comprobante supera los 5 MiB.");
     }
     if (error || !req.file) {
@@ -77,25 +68,35 @@ async function imageContentType(bytes) {
   }
 }
 
-export async function saveReceipt(db, req, res) {
+async function reconcileFailedReceipt(db, storage, storageKey, canRemove) {
+  try {
+    const reference = await db.receipt.findUnique({ where: { storageKey }, select: { paymentOrderId: true } });
+    if (reference) return reference;
+    if (canRemove) {
+      await storage.removeReceipt(storageKey);
+      return null;
+    }
+  } catch {
+    // Preserve the object if PostgreSQL cannot confirm the reference or Storage cannot confirm deletion.
+  }
+  console.warn("Comprobante pendiente de reconciliación en almacenamiento privado.");
+  return null;
+}
+
+export async function saveReceipt(db, storage, req, res) {
   const { buffer, size } = req.file;
   const contentType = await imageContentType(buffer);
   if (!contentType) {
     return fail(res, 415, "UNSUPPORTED_MEDIA_TYPE", "El comprobante debe ser una imagen JPG o PNG válida.");
   }
 
-  const directory = storageDirectory();
+  if (!storage) throw paymentStorageUnavailable();
   const storageKey = randomUUID();
-  const path = join(directory, storageKey);
-  await mkdir(directory, { recursive: true, mode: 0o700 });
-  const file = await open(path, "wx", 0o600);
+  await storage.writeReceipt(storageKey, buffer, contentType);
+
+  let submittedForCommit;
   let order;
   try {
-    try {
-      await file.writeFile(buffer);
-    } finally {
-      await file.close();
-    }
     order = await db.$transaction(async (tx) => {
       // Lock both rows until commit, including when under_review needs no payment update.
       const [current] = await tx.$queryRaw`
@@ -130,19 +131,23 @@ export async function saveReceipt(db, req, res) {
           details: { receiptId: receipt.id },
         },
       });
+      submittedForCommit = current;
       return current;
     }, { isolationLevel: "Serializable" });
   } catch (error) {
-    await unlink(path);
     // Prisma wraps SQLSTATEs from the locking query as raw query errors.
-    if (error.code === "P2034" ||
-        (error.code === "P2010" && ["40001", "40P01"].includes(error.meta?.code))) {
+    const rolledBack = error.code === "P2034" ||
+      (error.code === "P2010" && ["40001", "40P01"].includes(error.meta?.code));
+    // A lost commit response may race this lookup. A missing row alone cannot confirm rollback.
+    const reference = await reconcileFailedReceipt(db, storage, storageKey, rolledBack || !submittedForCommit);
+    if (rolledBack) {
       return fail(res, 409, "CONFLICT", "El pedido cambió durante la subida. Vuelve a intentarlo.");
     }
-    throw error;
+    if (!submittedForCommit || reference?.paymentOrderId !== submittedForCommit.id) throw error;
+    order = submittedForCommit;
   }
   if (!order) {
-    await unlink(path);
+    await reconcileFailedReceipt(db, storage, storageKey, true);
     return conflict(res);
   }
   return res.status(201).json({

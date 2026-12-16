@@ -85,7 +85,7 @@ test('envía el comprobante como multipart y devuelve los estados del 201', asyn
   assert.deepEqual([...options.body], [['receipt', file]])
 })
 
-test('conserva el código del conflicto y el mensaje de validación de Express', async (context) => {
+test('conserva los mensajes de validación y de rechazo de Storage', async (context) => {
   const token = randomBytes(32).toString('base64url')
   const file = new File(['contenido inválido'], 'ficticio.png', { type: 'image/png' })
   const request = context.mock.method(globalThis, 'fetch', async () => new Response(null, { status: 409 }))
@@ -94,7 +94,10 @@ test('conserva el código del conflicto y el mensaje de validación de Express',
   const message = 'El comprobante debe ser una imagen JPG o PNG válida.'
   request.mock.mockImplementation(async () => Response.json({ error: { message } }, { status: 415 }))
   await assert.rejects(uploadOrderReceipt(token, file), { status: 415, message, uncertain: false })
-  assert.equal(request.mock.callCount(), 2)
+  const storageError = { code: 'MEDIA_STORAGE_UNAVAILABLE', message: 'El almacenamiento privado de pagos no está disponible.' }
+  request.mock.mockImplementation(async () => Response.json({ error: storageError }, { status: 503 }))
+  await assert.rejects(uploadOrderReceipt(token, file), { status: 503, message: storageError.message, uncertain: false })
+  assert.equal(request.mock.callCount(), 3)
 })
 
 test('una subida sin confirmación no se reenvía automáticamente', async (context) => {

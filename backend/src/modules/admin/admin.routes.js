@@ -32,7 +32,7 @@ function validateLogin(req, _res, next) {
   return next();
 }
 
-export function createAdminRouter(db, parseJson, { origin, protectedRoutes, mediaStorage } = {}) {
+export function createAdminRouter(db, parseJson, { origin, protectedRoutes, mediaStorage, paymentStorage } = {}) {
   const allowedOrigin = validateAdminOrigin(origin);
   const router = Router();
   const requireSession = requireAdminSession(db);
@@ -66,7 +66,7 @@ export function createAdminRouter(db, parseJson, { origin, protectedRoutes, medi
     },
   );
 
-  router.use("/orders", requireSession, createAdminOrdersRouter(db, parseJson));
+  router.use("/orders", requireSession, createAdminOrdersRouter(db, parseJson, paymentStorage));
   router.use("/analytics", requireSession, createAdminAnalyticsRouter(db));
 
   router.post("/logout",

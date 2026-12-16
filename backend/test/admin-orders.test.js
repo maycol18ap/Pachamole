@@ -1,15 +1,13 @@
 import assert from "node:assert/strict";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { once } from "node:events";
-import { mkdtemp, rm, unlink } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import test from "node:test";
 import { PrismaClient } from "@prisma/client";
 import sharp from "sharp";
 import { assertLocalDatabase, getLocalDatabaseName } from "../prisma/local-database.js";
 import { createApp } from "../src/app.js";
 import { hashAdminPassword } from "../src/modules/admin/admin-credentials.js";
+import { startPaymentStorageFixture } from "./helpers/payment-storage-fixture.js";
 
 const origin = "http://localhost:5173";
 const uuid = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
@@ -18,8 +16,8 @@ const receiptPath = (id, receiptId) => `/admin/orders/${id}/receipts/${receiptId
 const sessionRequired = { error: { code: "ADMIN_SESSION_REQUIRED", message: "Se requiere una sesión administrativa válida." } };
 const receiptMissing = { error: { code: "NOT_FOUND", message: "Comprobante no encontrado." } };
 
-async function start(t, db) {
-  const server = createApp(undefined, db, { origin }).listen(0, "127.0.0.1");
+async function start(t, db, paymentStorage) {
+  const server = createApp(undefined, db, { origin }, undefined, paymentStorage).listen(0, "127.0.0.1");
   await once(server, "listening");
   t.after(() => new Promise((resolve) => server.close(resolve)));
   return (path, options) => fetch(`http://127.0.0.1:${server.address().port}/api${path}`, options);
@@ -72,15 +70,8 @@ test("cola y archivos privados con Express y PostgreSQL", {
   await assertLocalDatabase(db, databaseName);
   assert.equal(await db.order.count(), 0, "Usa una base de pruebas vacía");
 
-  const directory = await mkdtemp(join(tmpdir(), "pachamole-admin-orders-"));
-  const originalDirectory = process.env.RECEIPT_STORAGE_DIR;
-  process.env.RECEIPT_STORAGE_DIR = directory;
-  t.after(async () => {
-    if (originalDirectory === undefined) delete process.env.RECEIPT_STORAGE_DIR;
-    else process.env.RECEIPT_STORAGE_DIR = originalDirectory;
-    await rm(directory, { recursive: true });
-  });
-  const api = await start(t, db);
+  const storage = await startPaymentStorageFixture(t);
+  const api = await start(t, db, storage.connect());
   const username = "cola-demo";
   const password = randomBytes(24).toString("base64url");
   const admin = await db.admin.create({
@@ -228,7 +219,7 @@ test("cola y archivos privados con Express y PostgreSQL", {
     assert.deepEqual(await readJson(await auth(path), 401), sessionRequired);
     await db.admin.update({ where: { id: admin.id }, data: { active: true } });
 
-    await unlink(join(directory, receipt.storageKey));
+    assert.equal(storage.objects.delete(`comprobantes/${receipt.storageKey}`), true);
     assert.deepEqual(await readJson(await auth(path), 404), receiptMissing);
     const logout = await api("/admin/logout", { method: "POST", headers: { Cookie, Origin: origin } });
     assert.equal(logout.status, 204);
