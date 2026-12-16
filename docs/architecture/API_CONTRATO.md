@@ -155,7 +155,7 @@ Idempotency-Key: d5f776a8-d3d6-4ca2-8904-372ea49083cf
   "universityId": "udi",
   "deliveryReference": "Puerta principal",
   "notes": "Sin picante",
-  "requestedFor": "2026-12-04T12:30:00-04:00",
+  "requestedFor": "2026-12-05T12:30:00-04:00",
   "items": [{ "productId": "8507c03c-a41e-4451-b32a-21821d56b728", "quantity": 2 }]
 }
 ```
@@ -165,7 +165,7 @@ Idempotency-Key: d5f776a8-d3d6-4ca2-8904-372ea49083cf
 | `customer` | Objeto requerido. `name` es texto no vacío de hasta 100 caracteres. `phone` es una cadena de ocho dígitos. |
 | `universityId` | Uno de `udi`, `univalle`, `ucebol`. El destino debe estar cargado en PostgreSQL. |
 | `deliveryReference`, `notes` | Referencia no vacía de hasta 200 caracteres. Observaciones opcionales de hasta 500 caracteres. |
-| `requestedFor` | Fecha futura válida con hora, segundos y `Z` o desfase explícito. Express normaliza el instante a milisegundos. Debe coincidir con el inicio de una franja en `America/La_Paz` y cumplir la anticipación mínima. Usa el valor devuelto por [la consulta de franjas](#get-apislotsdateyyyy-mm-dd). |
+| `requestedFor` | Fecha futura válida con hora, segundos y `Z` o desfase explícito. Express normaliza el instante a milisegundos. Debe coincidir con el inicio de una franja de sábado o domingo en `America/La_Paz` y cumplir la anticipación mínima. Usa el valor devuelto por [la consulta de franjas](#get-apislotsdateyyyy-mm-dd). |
 | `items` | Lista no vacía. Cada `productId` es el UUID devuelto por el catálogo y cada `quantity` es un entero seguro mayor que cero. Express consolida UUID repetidos y valida los límites de cantidades e importes antes de persistir. |
 
 La ruta exige UUID en los ítems y consulta que el producto esté activo y disponible. El catálogo representa disponibilidad con un booleano. Cada pedido ocupa un cupo global, independientemente de la universidad, la cantidad de ítems y el estado de pago.
@@ -188,7 +188,7 @@ El hash de la clave es único. La clave y la huella del cuerpo normalizado permi
 
 | HTTP | Código | Cuándo aplica |
 | --- | --- | --- |
-| `422` | `VALIDATION_ERROR` | Campo o clave inválidos. Para `requestedFor` incluye fecha sin zona explícita, no futura, fuera del horario, fuera de la cuadrícula de franjas o sin la anticipación requerida. |
+| `422` | `VALIDATION_ERROR` | Campo o clave inválidos. Para `requestedFor` incluye fecha sin zona explícita, no futura, en un día de cierre, fuera del horario, fuera de la cuadrícula de franjas o sin la anticipación requerida. |
 | `409` | `CONFLICT` | Franja válida sin cupo, producto inexistente, inactivo o agotado, o uso de una clave existente con otra huella. El mensaje público identifica el motivo. |
 
 ## GET /api/orders/track/:token
@@ -427,10 +427,10 @@ Requieren sesión administrativa. `PATCH` también exige el `Origin` configurado
 
 **Implementado en F5-02 (#53).** Acceso público. Entrada sin cuerpo. El parámetro `date` requiere un solo valor en formato `YYYY-MM-DD` que representa el día en `America/La_Paz`. Una fecha ausente, repetida o inválida devuelve `422 VALIDATION_ERROR` con `error.details[].field` igual a `date`.
 
-**Respuesta.** `200 OK` con `Cache-Control: no-store`. Cada elemento de `slots` tiene `requestedFor` con segundos y desfase explícito. Los elementos se ordenan desde la franja más temprana. Si la fecha es válida y carece de franjas futuras con suficiente anticipación y cupo, devuelve `slots: []`.
+**Respuesta.** `200 OK` con `Cache-Control: no-store`. El campo aditivo `isOpenDay` indica si la fecha boliviana cae en sábado o domingo. Si es `false`, `slots` siempre es `[]`. Si es `true`, `slots` puede estar vacío por fecha pasada, anticipación insuficiente o falta de cupo. Cada elemento de `slots` tiene `requestedFor` con segundos y desfase explícito. Los elementos se ordenan desde la franja más temprana.
 
 ```json
-{"date":"2026-12-04","timeZone":"America/La_Paz","slots":[{"requestedFor":"2026-12-04T12:30:00-04:00"}]}
+{"date":"2026-12-05","timeZone":"America/La_Paz","isOpenDay":true,"slots":[{"requestedFor":"2026-12-05T12:30:00-04:00"}]}
 ```
 
 La primera franja comienza en la apertura y las siguientes comienzan cada `ORDER_SLOT_INTERVAL_MINUTES` hasta antes del cierre. La anticipación se mide desde el reloj del servidor hasta el inicio de la franja y admite el límite exacto. La franja debe seguir siendo futura incluso con anticipación de cero. Se pueden reservar franjas futuras mientras el local está cerrado.
@@ -439,7 +439,7 @@ Cada franja cuenta los pedidos persistidos cuyo `requestedFor` cae desde su inic
 
 ### Configuración de franjas
 
-Express lee estas variables al arrancar. Usa los valores predeterminados si están ausentes y rechaza una configuración inválida al iniciar. Todas las instancias deben compartir los mismos valores. El horario de referencia es de 11:00 a 19:00 en Bolivia. Con el intervalo predeterminado de 30 minutos, la última franja comienza a las 18:30.
+Express lee estas variables al arrancar. Usa los valores predeterminados si están ausentes y rechaza una configuración inválida al iniciar. Todas las instancias deben compartir los mismos valores. El horario de referencia es de sábados y domingos, de 11:00 a 19:00 en Bolivia. La regla semanal se aplica sin configuración adicional. Con el intervalo predeterminado de 30 minutos, la última franja comienza a las 18:30.
 
 | Variable | Valor inicial | Unidad y regla |
 | --- | --- | --- |
@@ -451,7 +451,7 @@ Express lee estas variables al arrancar. Usa los valores predeterminados si est�
 
 ### Integración en Datos de entrega
 
-`Checkout.jsx` consulta `/api/slots` para la fecha elegida en hora de Bolivia. Cambiar la fecha limpia el horario del borrador. Una respuesta con `slots: []` indica que ese día no tiene horarios disponibles. Antes de abrir la revisión, el formulario consulta de nuevo la fecha y exige que la franja siga disponible. El borrador conserva el `requestedFor` devuelto por Express y lo entrega a la revisión tal cual.
+`Checkout.jsx` consulta `/api/slots` para la fecha elegida en hora de Bolivia. El cliente elige la fecha en el calendario nativo. Cambiarla limpia el horario del borrador. Con `isOpenDay: false`, el formulario muestra el aviso de cierre y bloquea el avance. Con `isOpenDay: true` y `slots: []`, muestra que la fecha carece de horarios disponibles. Antes de abrir la revisión, consulta de nuevo la fecha y exige que la franja siga disponible. El borrador conserva el `requestedFor` devuelto por Express y lo entrega a la revisión tal cual.
 
 Al editar los datos desde la revisión, el formulario vuelve a consultar las franjas y señala si el horario guardado perdió su cupo. El registro sigue ocurriendo al pulsar «Confirmar pedido» en la revisión, donde Express confirma el cupo de forma transaccional. El reintento de un resultado incierto conserva la clave de idempotencia y el cuerpo original.
 

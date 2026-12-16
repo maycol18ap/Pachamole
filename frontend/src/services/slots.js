@@ -6,8 +6,9 @@ const timeWithOffset = /^(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d[+-]\d{2}:\d{2}$/
 export async function fetchSlots(date, signal) {
   const params = new URLSearchParams({ date })
   const body = await fetchApiJson(`/api/slots?${params}`, signal, fallbackMessage)
-  const slots = body?.slots
-  if (body?.date !== date || body?.timeZone !== 'America/La_Paz' || !Array.isArray(slots)) {
+  const { isOpenDay, slots } = body ?? {}
+  if (body?.date !== date || body?.timeZone !== 'America/La_Paz' || typeof isOpenDay !== 'boolean'
+    || !Array.isArray(slots) || (!isOpenDay && slots.length > 0)) {
     throw new Error(fallbackMessage)
   }
 
@@ -17,5 +18,5 @@ export async function fetchSlots(date, signal) {
     || new Set(times).size !== times.length) {
     throw new Error(fallbackMessage)
   }
-  return times
+  return { isOpenDay, slots: times }
 }

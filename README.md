@@ -33,7 +33,8 @@ Pachamole es una propuesta de *dark kitchen* de comida de inspiración boliviana
 - El pedido se guarda antes de adjuntar el comprobante o abrir WhatsApp.
 - Pedido registrado, pago verificado y pedido en preparación **son eventos distintos**.
 - El envío se paga por separado al responsable de la entrega; su costo comunicado inicialmente es **referencial: Bs 5–10**, sujeto a coordinación. La cifra final no está garantizada.
-- Horario de referencia: **11:00–19:00** en hora de Bolivia. Fuera de horario se informa que el local está cerrado y se permite solicitar un horario futuro disponible o contactar al negocio.
+- Atención y entregas **sábados y domingos, de 11:00 a 19:00** en `America/La_Paz`, con cierre exclusivo a las 19:00. Se pueden registrar pedidos cualquier día para una franja futura del fin de semana con cupo y anticipación suficiente. [Contrato de disponibilidad](docs/architecture/API_CONTRATO.md#get-apislotsdateyyyy-mm-dd)
+- Antes de publicar la regla semanal, administración puede revisar las entregas futuras entre semana. [Consulta de solo lectura](docs/planning/ejecuciones/horario-fines-de-semana.md#pedidos-futuros-para-revisión)
 - No hay botón de cancelación automática para el cliente. Las incidencias, reclamos y eventuales devoluciones se atienden manualmente y conforme a las obligaciones aplicables.
 - Las reseñas y algunas funciones complementarias dependen del tiempo disponible; no deben bloquear el circuito principal.
 

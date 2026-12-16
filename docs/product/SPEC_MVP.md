@@ -1,6 +1,6 @@
 # Especificación funcional — Pachamole MVP v1.0
 
-**Situación:** planificación acordada entre el equipo; no equivale a implementación ni a validación legal/comercial. Actualizada: 2026-11-22.
+**Situación:** planificación acordada entre el equipo; no equivale a implementación ni a validación legal/comercial. Actualizada: 2026-12-16.
 
 ## Objetivo y negocio
 Dark kitchen Bolivia × México para estudiantes de Santa Cruz, con cocina cerca de UDI y tres destinos permitidos: **UDI, Univalle y UCEBOL**. Una computadora central para tres socias que coordinan pedidos y cocina. El equipo de Diseño entrega HTML, CSS, JS y recursos visuales; Sistemas adapta todo a React y conecta Express.
@@ -32,10 +32,10 @@ No permitir `preparing` sin pago verificado. No crear segundo pedido al adjuntar
 - QR receptor y acceso a banca son datos operativos pendientes; no incluir datos bancarios ficticios como reales.
 
 ## Horario y programación
-- Horario de referencia: **11:00 a 19:00** (zona America/La_Paz). Las franjas deben empezar antes del cierre.
-- Se acepta elección de horario futuro, sujeta a capacidad/tiempo de preparación y disponibilidad. No ofrecer entrega instantánea a minutos del cierre si resulta imposible.
-- Si visita fuera de horario: «Estamos cerrados. Programa tu pedido o contáctanos».
-- Las franjas exactas, capacidad y preparación por producto quedan configurables; no hay reglas confirmadas aún.
+- Atención y entregas **sábados y domingos, de 11:00 a 19:00**, en `America/La_Paz`. Las franjas comienzan a partir de las 11:00 y antes de las 19:00.
+- El cliente puede registrar pedidos cualquier día y elige una franja futura del fin de semana con suficiente anticipación y cupo. Express confirma la disponibilidad al registrar.
+- Al elegir un día entre lunes y viernes, el formulario muestra «Atendemos los fines de semana. Elige otra fecha.» y bloquea el avance. Un fin de semana sin franjas tiene un mensaje de disponibilidad propio.
+- Los pedidos ya registrados siguen accesibles en el historial y por su enlace de seguimiento. Administración revisa las entregas futuras entre semana antes de publicar la regla.
 
 ## Envío
 - Solo tres universidades. Sin dirección libre/GPS/rutas/cálculo de kilómetros.
@@ -57,4 +57,4 @@ No permitir `preparing` sin pago verificado. No crear segundo pedido al adjuntar
 Geolocalización, mototaxi integrado automáticamente, pago verificado por API bancaria, cuentas de clientes, reembolsos automáticos, inventarios ERP, ML empresarial y automatización de WhatsApp.
 
 ## Pendientes operativos que NO bloquean la fase 0
-QR de las socias, tarifas reales, horarios/cupos exactos, catálogo y fotos definitivas, puntos exactos de entrega, acceso administrativo y políticas de atención por WhatsApp.
+QR de las socias, tarifas reales, cupos por franja, catálogo y fotos definitivas, puntos exactos de entrega, acceso administrativo y políticas de atención por WhatsApp.

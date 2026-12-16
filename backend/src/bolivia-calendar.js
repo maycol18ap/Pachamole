@@ -11,6 +11,12 @@ export function boliviaDate(instant) {
   return calendarDate.format(instant);
 }
 
+export function isBoliviaWeekend(date) {
+  // La fecha ya corresponde al calendario boliviano. UTC evita reinterpretarla en la zona del proceso.
+  const weekday = new Date(`${date}T00:00:00Z`).getUTCDay();
+  return weekday === 0 || weekday === 6;
+}
+
 export function boliviaDayStart(date) {
   const offset = offsetFormatter.formatToParts(new Date(`${date}T12:00:00Z`))
     .find(({ type }) => type === "timeZoneName").value.slice(3);

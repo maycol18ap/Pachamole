@@ -9,8 +9,8 @@ export function createOrdersRouter(db, now = Date.now, schedule = createOrderSch
 
   router.get("/slots", async (req, res) => {
     const { date } = req.query;
-    const slots = await schedule.availableSlots(db, date, now());
-    return res.set("Cache-Control", "no-store").json({ date, timeZone: ORDER_TIME_ZONE, slots });
+    const availability = await schedule.getAvailability(db, date, now());
+    return res.set("Cache-Control", "no-store").json({ date, timeZone: ORDER_TIME_ZONE, ...availability });
   });
 
   router.post("/orders", rateLimit(30), validateCreateOrder, async (req, res) => {

@@ -13,6 +13,7 @@ export default function PublicFooter({ onHomeClick }) {
           </a>
           <div>
             <p className="public-footer-hours">Horario de atención</p>
+            <p>Fines de semana</p>
             <p>11:00 a 19:00</p>
           </div>
           <div className="public-footer-social">
