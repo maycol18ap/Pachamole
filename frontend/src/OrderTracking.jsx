@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
 import cookingMascot from './assets/about/pacha_con_sarten_3a42e357.svg'
-import riderMascot from './assets/home/pacha_rider_531ca503.svg'
 import trackingMascot from './assets/tracking/pacha_rastreo.svg'
 import { formatPrice } from './cart.js'
 import { formatBoliviaDateTime } from './checkout.js'
@@ -24,7 +23,7 @@ const celebrationMascot = celebrationMascots['./assets/tracking/pacha_animado_co
 const progressStages = new Map([
   ['preparing', { title: '¡Tu pedido está en proceso!', mascot: cookingMascot, alt: 'Pacha cocinando con una sartén', step: 2 }],
   ['ready', { title: '¡Tu pedido está listo!', mascot: cookingMascot, alt: 'Pacha con su delantal de cocina', step: 2 }],
-  ['on_the_way', { title: '¡Tu pedido está en camino!', mascot: riderMascot, alt: 'Pacha repartiendo sobre una hoja verde', step: 3 }],
+  ['on_the_way', { title: '¡Tu pedido está en camino!', mascot: trackingMascot, alt: '', step: 3 }],
   ['delivered', {
     title: '¡Tu pedido fue entregado!',
     mascot: celebrationMascot || trackingMascot,
