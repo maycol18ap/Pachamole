@@ -13,7 +13,7 @@ function replay(record, fingerprint) {
   if (record.requestFingerprint !== fingerprint) {
     throw new OrderConflictError("La clave de idempotencia ya se usó con otro pedido.");
   }
-  return record.initialResponse;
+  return { response: record.initialResponse, created: false };
 }
 
 async function createOrder(db, order, keyHash, fingerprint, now, schedule) {
@@ -71,7 +71,7 @@ async function createOrder(db, order, keyHash, fingerprint, now, schedule) {
     auditEvents: { create: { actorType: "customer", eventType: "order_created", entityType: "order", toStatus: "pending", details: { paymentStatus: "pending" } } },
     idempotency: { create: { keyHash, requestFingerprint: fingerprint, initialResponse: response } },
   } });
-  return response;
+  return { response, created: true };
 }
 
 export async function registerOrder(db, { key, normalized }, now, schedule) {

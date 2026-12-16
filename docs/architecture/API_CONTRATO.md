@@ -284,7 +284,7 @@ El panel en `#/admin/pedidos` envía las solicitudes con `credentials: "include"
 
 Desde el panel, administración coteja el abono en banca e ingresa el importe y la referencia si está disponible. La verificación usa `/payment`. Iniciar preparación y marcar listo son acciones distintas en `/status`. Para un pedido listo, **Coordinar entrega** guarda el método en `/delivery` y mantiene el pedido en **Listo**. **Despachar** se habilita con un método guardado y **Marcar entregado**, cuando el pedido está en camino.
 
-Cada confirmación actualiza la tarjeta con los campos devueltos por Express. Los rechazos muestran el error y conservan la tarjeta previa. **Actualizar pedidos**, cambiar de vista, filtrar o paginar vuelve a aplicar la consulta a los estados vigentes. Los pedidos entregados aparecen en Historial.
+Cada confirmación actualiza la tarjeta con los campos devueltos por Express. Los rechazos muestran el error y conservan la tarjeta previa. **Actualizar pedidos**, cambiar de vista, filtrar o paginar vuelve a aplicar la consulta a los estados vigentes. Los avisos de pedidos nuevos actualizan la consulta actual y conservan los datos visibles mientras llega la respuesta. Los pedidos entregados aparecen en Historial.
 
 ```json
 {
@@ -309,6 +309,14 @@ Cada confirmación actualiza la tarjeta con los campos devueltos por Express. Lo
   "attentionCount": 3
 }
 ```
+
+### GET /api/admin/orders/events
+
+Canal SSE con `Content-Type: text/event-stream` y sesión administrativa obligatoria. Si la sesión no es válida al abrir, Express responde `401 ADMIN_SESSION_REQUIRED`. El canal admite 20 conexiones por proceso y devuelve `503 ADMIN_ORDER_EVENTS_BUSY` con `Retry-After: 5` al llegar al límite.
+
+- `orders-changed`, con `data: {}`, avisa después de que PostgreSQL confirma un pedido nuevo. Un reintento idempotente o una transacción fallida no emite avisos. El panel usa el GET de pedidos para recuperar los datos con los permisos y filtros vigentes.
+- El servidor comprueba la sesión cada 15 segundos sin extenderla. Envía un comentario como latido. Si la sesión deja de ser válida, envía `session-ended` con `data: {}` y cierra la conexión.
+- El panel consulta el listado al conectar y reconectar. Mientras el flujo esté interrumpido, consulta cada cinco segundos con la pestaña visible. El despliegue de una sola réplica distribuye avisos dentro del proceso de Express. El flujo no conserva eventos anteriores.
 
 ### GET /api/admin/orders/:id/receipts/:receiptId
 

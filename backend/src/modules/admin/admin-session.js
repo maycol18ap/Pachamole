@@ -65,18 +65,24 @@ export function requireAdminSession(db) {
     if (!token) return rejectAdminSession(res);
 
     const tokenHash = hashSessionToken(token);
-    const session = await db.adminSession.findUnique({
-      where: { tokenHash, ...validSessionWhere(new Date()) },
-      select: { adminId: true, expiresAt: true, lastActivityAt: true },
-    });
-    const now = Date.now();
-    if (!session || session.expiresAt.getTime() <= now || session.lastActivityAt.getTime() <= now - idleMs) {
-      return rejectAdminSession(res);
-    }
+    const session = await findValidAdminSession(db, tokenHash);
+    if (!session) return rejectAdminSession(res);
 
     req.adminSession = { adminId: session.adminId, tokenHash };
     return next();
   };
+}
+
+export async function findValidAdminSession(db, tokenHash) {
+  const session = await db.adminSession.findUnique({
+    where: { tokenHash, ...validSessionWhere(new Date()) },
+    select: { adminId: true, expiresAt: true, lastActivityAt: true },
+  });
+  const now = Date.now();
+  if (!session || session.expiresAt.getTime() <= now || session.lastActivityAt.getTime() <= now - idleMs) {
+    return null;
+  }
+  return session;
 }
 
 // Call explicitly after an authorized panel action. Concurrent updates only move activity forward.
