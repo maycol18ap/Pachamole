@@ -1,7 +1,6 @@
 .public-hero {
   position: relative;
-  max-width: 1440px;
-  margin-inline: auto;
+  width: 100%;
   background: #e7c399 url('../assets/home/wood_texture.webp') repeat center / 360px auto;
   box-shadow: var(--public-shadow);
 }
@@ -11,7 +10,6 @@
   display: block;
   isolation: isolate;
   width: 100%;
-  aspect-ratio: 1440 / 770;
   overflow: hidden;
   padding: 0;
   border: 0;
@@ -34,11 +32,10 @@
 }
 
 .public-hero-banner img {
-  position: absolute;
-  inset: 0;
+  display: block;
   width: 100%;
-  height: 100%;
-  object-fit: contain;
+  height: auto;
+  aspect-ratio: auto 1440 / 770;
 }
 
 .public-home .public-hero :is(.public-hero-banner, .public-hero-arrow):focus-visible {
@@ -85,11 +82,6 @@
   transform: translateX(-2px) rotate(225deg);
 }
 
-.public-home-cta {
-  padding: 24px 16px 8px;
-}
-
-.public-home a.public-home-action,
 .public-home button.public-home-action {
   display: inline-flex;
   box-sizing: border-box;
@@ -104,11 +96,11 @@
   text-decoration: none;
 }
 
-.public-home :is(a, button).public-home-action:hover {
+.public-home button.public-home-action:hover {
   background: var(--public-button-hover);
 }
 
-.public-home :is(a, button).public-home-action:active {
+.public-home button.public-home-action:active {
   background: var(--public-green);
 }
 

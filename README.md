@@ -159,12 +159,16 @@ usan el fragmento `#`. Una ruta inexistente bajo `/api` devuelve `404` JSON.
 | `ADMIN_ORIGIN` | Origen HTTPS exacto del dominio de Pachamole, sin barra final. |
 | `DATABASE_URL` | Conexión privada de la aplicación al PostgreSQL del Supabase existente, al esquema `pachamole`. |
 | `DIRECT_URL` | Conexión directa o pooler de sesión, reservada para la operación de migraciones. |
+| `SUPABASE_MEDIA_URL` | URL `https://<ref>.supabase.co` del proyecto de Storage para catálogo y pagos. |
+| `SUPABASE_MEDIA_SECRET_KEY` | Clave `sb_secret_…` del proyecto de Storage, solo en el servicio Express. |
 | `VITE_API_BASE_URL` | Déjala sin definir al compilar para usar el mismo origen. Si se define, Vite incorpora el valor público al build. En `vite dev`, el fallback sigue siendo `http://localhost:3000`. |
 
 El build genera Prisma Client y compila Vite. La preparación del esquema
 en Supabase y la publicación se realizan por separado. El healthcheck
-comprueba la disponibilidad HTTP de Express. Si el piloto recibe comprobantes,
-configura almacenamiento privado persistente para `RECEIPT_STORAGE_DIR`.
+comprueba la disponibilidad HTTP de Express. Configura `pagos-privados` en Supabase
+Storage para habilitar el QR y los comprobantes en Railway. El ensayo de redespliegue
+comprueba Storage y PostgreSQL por separado del healthcheck.
+[Configuración, respaldo y ensayo de pagos](docs/planning/ejecuciones/persistencia-archivos-pago.md#preparar-el-bucket-en-supabase-dashboard)
 [Configuración Node de Railpack](https://railpack.com/languages/node/) · [Checklist de despliegue y recuperación](docs/planning/ejecuciones/F8-04.md)
 
 Para reproducir el servicio en local, deja `VITE_API_BASE_URL` sin definir
