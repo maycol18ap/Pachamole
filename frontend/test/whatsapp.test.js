@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { adminWhatsAppUrl, trackingWhatsAppUrl } from '../src/whatsapp.js'
+import { adminWhatsAppUrl, deliveryWhatsAppUrl, trackingWhatsAppUrl } from '../src/whatsapp.js'
 
 const publicId = 'PM-DEMO-001'
 const order = {
@@ -11,6 +11,18 @@ const order = {
   foodTotalMinor: 2800,
   delivery: { method: 'walking' },
 }
+
+test('Entregas abre una consulta general solo con un número de cocina válido', () => {
+  const url = new URL(deliveryWhatsAppUrl('59170000001'))
+  assert.equal(url.origin, 'https://wa.me')
+  assert.equal(url.pathname, '/59170000001')
+  assert.deepEqual([...url.searchParams], [
+    ['text', '¡Hola, cocina de Pachamole! Quisiera consultar por las entregas.'],
+  ])
+  for (const number of [undefined, '', '+59170000001', '700-00000']) {
+    assert.equal(deliveryWhatsAppUrl(number), null)
+  }
+})
 
 test('Seguimiento abre el número seleccionado y precarga el mensaje a cocina con el ID', () => {
   const url = new URL(trackingWhatsAppUrl('59170000001', publicId))

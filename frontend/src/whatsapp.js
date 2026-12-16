@@ -1,11 +1,18 @@
 const activeOrderStatuses = new Set(['pending', 'scheduled', 'preparing', 'ready', 'on_the_way'])
 
+const kitchenPhonePattern = /^[1-9][0-9]{7,14}$/
+
 function chatUrl(number, message) {
   return `https://wa.me/${number}?text=${encodeURIComponent(message)}`
 }
 
+export function deliveryWhatsAppUrl(number) {
+  if (typeof number !== 'string' || !kitchenPhonePattern.test(number)) return null
+  return chatUrl(number, '¡Hola, cocina de Pachamole! Quisiera consultar por las entregas.')
+}
+
 export function trackingWhatsAppUrl(number, publicId) {
-  if (typeof number !== 'string' || !/^[1-9][0-9]{7,14}$/.test(number)) return null
+  if (typeof number !== 'string' || !kitchenPhonePattern.test(number)) return null
   return chatUrl(number, `¡Hola, cocina de Pachamole! Mi ID de pedido es ${publicId}. Quisiera consultar por mi pedido`)
 }
 
