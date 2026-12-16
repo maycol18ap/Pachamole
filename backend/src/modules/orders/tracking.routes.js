@@ -2,6 +2,7 @@ import { Router } from "express";
 import { rateLimit } from "../../middleware/rate-limit.js";
 import { sha256 } from "./orders.service.js";
 import { loadPaymentQr } from "./payment-qr.js";
+import { getPaymentStorage } from "./payment-storage.js";
 import { readReceipt, saveReceipt } from "./receipts.js";
 import { validateReview } from "./reviews.routes.js";
 
@@ -24,9 +25,8 @@ function canPayByQr(order) {
   return order?.orderStatus === "pending" && order.payment?.paymentStatus === "pending" && order.foodTotalMinor > 0;
 }
 
-export function createTrackingRouter(db, parseJson, { paymentQrFile = process.env.PAYMENT_QR_FILE } = {}) {
+export function createTrackingRouter(db, parseJson, { paymentStorage = getPaymentStorage(process.env) } = {}) {
   const router = Router();
-  const paymentQr = loadPaymentQr(paymentQrFile);
   const trackingFields = {
     publicId: true,
     orderStatus: true,
@@ -42,7 +42,7 @@ export function createTrackingRouter(db, parseJson, { paymentQrFile = process.en
     });
     if (!order?.payment) return res.status(404).json(notFound);
 
-    const paymentQrAvailable = canPayByQr(order) && Boolean(await paymentQr);
+    const paymentQrAvailable = canPayByQr(order) && Boolean(await loadPaymentQr(paymentStorage));
     return res.json({
       publicId: order.publicId,
       orderStatus: order.orderStatus,
@@ -79,7 +79,7 @@ export function createTrackingRouter(db, parseJson, { paymentQrFile = process.en
     const order = await findTrackedOrder(db, token, trackingFields);
     if (!order?.payment) return res.status(404).json(notFound);
 
-    const image = canPayByQr(order) && await paymentQr;
+    const image = canPayByQr(order) && await loadPaymentQr(paymentStorage);
     if (!image) {
       return res.status(404).json({ error: { code: "NOT_FOUND", message: "QR de pago no disponible." } });
     }
@@ -97,7 +97,7 @@ export function createTrackingRouter(db, parseJson, { paymentQrFile = process.en
     if (!order?.payment) return res.status(404).json(notFound);
     req.receiptOrder = order;
     next();
-  }, readReceipt, (req, res) => saveReceipt(db, req, res));
+  }, readReceipt, (req, res) => saveReceipt(db, paymentStorage, req, res));
 
   return router;
 }

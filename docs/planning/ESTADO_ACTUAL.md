@@ -1,5 +1,13 @@
 # Estado actual — registro vivo del proyecto
 
+## 15 de diciembre de 2026 · Persistencia de archivos de pago
+
+- **Rama de revisión.** `fix/persistencia-archivos-pago` parte de `85a1664`, merge del PR #91 en `main`. El despliegue de producción registrado en GitHub para ese commit (`8579191327`) figura como `success`. Express usa el bucket privado `pagos-privados` para el QR y los comprobantes y conserva los UUID de PostgreSQL y el cotejo bancario manual. El footer muestra «11:00 a 19:00». [Decisión ADR-027](../architecture/DECISIONES.md)
+- **Verificación local.** Pasaron 112 pruebas de backend con PostgreSQL aislado y Storage HTTP simulado, incluidas concurrencia, fotos y banners. Pasaron lint, las 14 pruebas del frontend y el build. Brave mostró, descargó y decodificó el mismo QR sintético en escritorio y con emulación móvil. Dos procesos Express distintos sirvieron al visor el comprobante con el mismo SHA-256 y una única subida auditada. El pago pasó a `verified` mediante la acción administrativa posterior. [Evidencia y reproducción](ejecuciones/persistencia-archivos-pago.md#ensayo-local)
+- **Aceptación en Railway.** Pendiente registrar dos despliegues controlados en el entorno de pruebas y confirmar el mismo comprobante antes y después. El dueño debe validar el QR autorizado al activar el bucket. El inventario histórico y la limpieza quedan pendientes de la operación autorizada. [Configuración, respaldo, reconciliación y aceptación](ejecuciones/persistencia-archivos-pago.md)
+
+## Historial al 1 de diciembre de 2026
+
 **Fecha de corte** — 2026-12-01, America/La_Paz. **Fase activa** — F4. **F3 completada.** [Roadmap](ROADMAP.md).
 
 - **Base de la revisión local** — `docs/cierre-f3` parte de `c8d231ca70d0ee88336a12965fc6c82d98ce4ae2`, el merge del PR #49 en `main` del 1 de diciembre. [Commit en GitHub](https://github.com/maycol18ap/Pachamole/commit/c8d231ca70d0ee88336a12965fc6c82d98ce4ae2).

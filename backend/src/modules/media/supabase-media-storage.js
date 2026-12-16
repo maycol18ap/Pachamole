@@ -1,6 +1,7 @@
 import { MediaStorageError } from "../../middleware/api-errors.js";
 import { maxProductPhotoBytes } from "../catalog/product-presentation.js";
 import { matchesMediaVersion, mediaLocation } from "./media-location.js";
+import { getSupabaseStorageCredentials } from "./supabase-storage-config.js";
 
 const writeTimeoutMs = 15_000;
 
@@ -68,12 +69,8 @@ export function createMediaStorage({ origin, key, timeoutMs = 2_000 }) {
 }
 
 export function getConfiguredMediaStorage(env, { projectRef, timeoutMs } = {}) {
-  const { SUPABASE_MEDIA_URL: origin, SUPABASE_MEDIA_SECRET_KEY: key } = env;
-  const match = /^https:\/\/([a-z0-9]{20})\.supabase\.co\/?$/.exec(origin ?? "");
-  if (!match || (projectRef && match[1] !== projectRef) || !/^sb_secret_[a-zA-Z0-9_-]+$/.test(key ?? "")) {
-    return null;
-  }
-  return createMediaStorage({ origin, key, timeoutMs });
+  const credentials = getSupabaseStorageCredentials(env, projectRef);
+  return credentials && createMediaStorage({ ...credentials, timeoutMs });
 }
 
 export async function putVerifiedMedia(storage, location, bytes) {

@@ -13,20 +13,23 @@ import { createAdminRouter } from "./modules/admin/admin.routes.js";
 import { handleApiError, handleApiNotFound } from "./middleware/api-errors.js";
 import { prisma } from "./config/prisma.js";
 import { getConfiguredMediaStorage } from "./modules/media/supabase-media-storage.js";
+import { getPaymentStorage } from "./modules/orders/payment-storage.js";
 
 export const JSON_BODY_LIMIT = 100 * 1024;
 const frontendDist = fileURLToPath(new URL("../../frontend/dist/", import.meta.url));
 
-export function createApp(apiRouter, database = prisma, adminOptions, mediaStorage = getConfiguredMediaStorage(process.env)) {
+export function createApp(apiRouter, database = prisma, adminOptions,
+  mediaStorage = getConfiguredMediaStorage(process.env), paymentStorage = getPaymentStorage(process.env)) {
   const app = express();
   const parseJson = express.json({ limit: JSON_BODY_LIMIT, strict: false });
   app.use("/api/admin", createAdminRouter(database, parseJson, {
     origin: process.env.ADMIN_ORIGIN,
     ...adminOptions,
     mediaStorage,
+    paymentStorage,
   }));
   app.use(cors({ origin: "http://localhost:5173" }));
-  app.use("/api", createTrackingRouter(database, parseJson));
+  app.use("/api", createTrackingRouter(database, parseJson, { paymentStorage }));
   app.use("/api/reviews", createPublicReviewsRouter(database));
   app.use(parseJson);
   app.use("/api", healthRouter);

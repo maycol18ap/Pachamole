@@ -9,6 +9,7 @@ import { PrismaClient } from "@prisma/client";
 import sharp from "sharp";
 import { assertLocalDatabase, getLocalDatabaseName } from "../prisma/local-database.js";
 import { createApp } from "../src/app.js";
+import { getPaymentStorage } from "../src/modules/orders/payment-storage.js";
 import { hashAdminPassword } from "../src/modules/admin/admin-credentials.js";
 
 const origin = "http://localhost:5173";
@@ -19,8 +20,8 @@ const latePayment = (bankReference) => ({
   ...verify(bankReference), paymentStatus: "refund_pending", reason: "Abono identificado después de cancelar",
 });
 
-async function start(t, db) {
-  const server = createApp(undefined, db, { origin }).listen(0, "127.0.0.1");
+async function start(t, db, paymentStorage) {
+  const server = createApp(undefined, db, { origin }, undefined, paymentStorage).listen(0, "127.0.0.1");
   await once(server, "listening");
   t.after(() => new Promise((resolve) => server.close(resolve)));
   return (path, options) => fetch(`http://127.0.0.1:${server.address().port}/api${path}`, options);
@@ -88,16 +89,9 @@ test("cambios de pago y de pedido con Express y PostgreSQL", {
       },
     },
   } });
-  const api = await start(t, httpDb);
-
-  const originalStorage = process.env.RECEIPT_STORAGE_DIR;
   const directory = await mkdtemp(join(tmpdir(), "pachamole-admin-order-changes-"));
-  process.env.RECEIPT_STORAGE_DIR = directory;
-  t.after(async () => {
-    if (originalStorage === undefined) delete process.env.RECEIPT_STORAGE_DIR;
-    else process.env.RECEIPT_STORAGE_DIR = originalStorage;
-    await rm(directory, { recursive: true });
-  });
+  t.after(() => rm(directory, { recursive: true }));
+  const api = await start(t, httpDb, getPaymentStorage({ RECEIPT_STORAGE_DIR: directory }));
 
   const university = await db.university.create({ data: { slug: "udi", name: "UDI" } });
   const password = randomBytes(24).toString("base64url");

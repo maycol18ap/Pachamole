@@ -6,6 +6,7 @@ import { isNonEmptyText, validateJsonObject } from "../../middleware/validation.
 import { MAX_DATABASE_INT } from "../orders/order-request.js";
 import { OrderConflictError } from "../orders/orders.service.js";
 import { loadReceiptFile } from "../orders/receipts.js";
+import { getPaymentStorage } from "../orders/payment-storage.js";
 import { changeDelivery, changeOrderStatus, changePayment } from "./admin-order-changes.js";
 
 const terminalStatuses = [OrderStatus.cancelled, OrderStatus.delivered];
@@ -162,7 +163,7 @@ function respondToOrderChange(db, change) {
   };
 }
 
-export function createAdminOrdersRouter(db, parseJson) {
+export function createAdminOrdersRouter(db, parseJson, paymentStorage = getPaymentStorage(process.env)) {
   const router = Router();
 
   router.get("/", async (req, res) => {
@@ -189,7 +190,7 @@ export function createAdminOrdersRouter(db, parseJson) {
       where: { id: receiptId, paymentOrderId: id },
       select: { storageKey: true, contentType: true },
     });
-    const file = receiptTypes.has(receipt?.contentType) && await loadReceiptFile(receipt.storageKey);
+    const file = receiptTypes.has(receipt?.contentType) && await loadReceiptFile(paymentStorage, receipt);
     if (!file) return res.status(404).json(missingReceipt);
 
     return res.set("Content-Disposition", "inline")

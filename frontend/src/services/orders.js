@@ -60,7 +60,8 @@ export async function uploadOrderReceipt(token, file, signal) {
     return { orderStatus, paymentStatus }
   }
 
-  const uncertain = response.ok || response.status >= 500
+  const storageRejected = response.status === 503 && data?.error?.code === 'MEDIA_STORAGE_UNAVAILABLE'
+  const uncertain = response.ok || (response.status >= 500 && !storageRejected)
   const message = uncertain ? unconfirmedReceipt : publicErrorMessage(data, receiptError)
   const error = new Error(message)
   error.status = response.status
