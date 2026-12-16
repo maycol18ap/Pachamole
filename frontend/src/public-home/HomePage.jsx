@@ -68,9 +68,6 @@ export default function HomePage({ products, loading, error, onRetry, onMenuClic
     <>
       <h1 className="public-visually-hidden">Pachamole Bolivia</h1>
       <HeroCarousel slides={banners} onInspect={setInspectedProductId} />
-      <div className="public-home-cta">
-        <a className="public-home-action" href={MENU_HASH} onClick={onMenuClick}>Ver menú</a>
-      </div>
 
       {(featured.length > 0 || loading || error) && (
         <section className="public-menu public-home-featured" aria-labelledby="public-featured-title">
