@@ -382,8 +382,12 @@ function OrderTracking({ token, checkoutDetails }) {
       {autoRefresh && <p className="public-checkout-help">El estado se actualiza automáticamente.</p>}
     </>
   )
+  let copyLinkClass = 'public-tracking-pill public-tracking-copy'
+  if (showOverview) copyLinkClass = 'public-tracking-copy'
+  if (showConfirmation) copyLinkClass = 'public-tracking-pill public-tracking-outline'
+
   const copyLinkButton = (
-    <button className={showOverview ? 'public-tracking-copy' : 'public-tracking-pill public-tracking-copy'}
+    <button className={copyLinkClass}
       type="button" onClick={copyTrackingLink}
     >
       <CopyIcon />
@@ -405,7 +409,10 @@ function OrderTracking({ token, checkoutDetails }) {
   return (
     <div className="public-tracking">
       {showPayment && <img className="public-tracking-mascot" src={trackingMascot} width="268" height="179" alt="" />}
-      <section className="public-checkout-panel public-tracking-card" aria-labelledby="tracking-title">
+      <section
+        className={`public-checkout-panel public-tracking-card${showConfirmation ? ' public-tracking-confirmation' : ''}`}
+        aria-labelledby="tracking-title"
+      >
         <header className="public-tracking-heading">
           <h1 ref={heading} id="tracking-title" tabIndex={-1} aria-live="polite">{title}</h1>
           {showPayment && <p>Escanea el código QR y sube tu comprobante</p>}
@@ -440,11 +447,14 @@ function OrderTracking({ token, checkoutDetails }) {
             <img className="public-tracking-celebration" src={celebrationMascot || trackingMascot} width="230" height="200"
               alt={celebrationMascot ? 'Pacha celebrando con maracas' : ''}
             />
-            <p className="public-tracking-confirmation-id">ID del pedido <strong>{order.publicId}</strong></p>
-            {copyLink}
-            <button type="button" className="public-tracking-pill public-tracking-primary" onClick={() => openDetails(true)}>
-              Ver estado de mi pedido <span aria-hidden="true">→</span>
-            </button>
+            <div className="public-tracking-confirmation-actions">
+              <p className="public-tracking-confirmation-id">ID del pedido <strong>{order.publicId}</strong></p>
+              {copyLink}
+              <p className="public-tracking-confirmation-help">Guarda el enlace para consultar tu pedido después.</p>
+              <button type="button" className="public-tracking-pill public-tracking-primary" onClick={() => openDetails(true)}>
+                Ver estado de mi pedido <span aria-hidden="true">→</span>
+              </button>
+            </div>
           </>
         )}
         {showOverview && (
