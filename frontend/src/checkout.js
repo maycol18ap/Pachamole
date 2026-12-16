@@ -38,8 +38,9 @@ export function isDeliveryDate(value, today) {
 }
 
 export const unavailableSlotMessage = 'El horario elegido ya no está disponible. Elige otro.'
+export const closedDayMessage = 'Atendemos los fines de semana. Elige otra fecha.'
 
-export function validateCheckout(draft, universities, slots, cart, now = Date.now()) {
+export function validateCheckout(draft, universities, availability, cart, now = Date.now()) {
   const errors = {}
   const name = draft.name.trim()
   const phone = draft.phone
@@ -58,9 +59,11 @@ export function validateCheckout(draft, universities, slots, cart, now = Date.no
   if (notes.length > 500) errors.notes = 'Usa hasta 500 caracteres.'
   if (!isDeliveryDate(deliveryDate, boliviaDate(now))) {
     errors.deliveryDate = 'Elige la fecha de hoy o una fecha futura.'
+  } else if (availability?.isOpenDay === false) {
+    errors.requestedFor = closedDayMessage
   } else if (!requestedFor) {
     errors.requestedFor = 'Elige un horario disponible.'
-  } else if (!requestedFor.startsWith(`${deliveryDate}T`) || !(Date.parse(requestedFor) > now) || !slots.includes(requestedFor)) {
+  } else if (!requestedFor.startsWith(`${deliveryDate}T`) || !(Date.parse(requestedFor) > now) || !availability?.slots?.includes(requestedFor)) {
     errors.requestedFor = unavailableSlotMessage
   }
   if (cart.size === 0) errors.items = 'Agrega al menos un producto al carrito.'

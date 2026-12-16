@@ -1,4 +1,4 @@
-import { BOLIVIA_TIME_ZONE, boliviaDate, boliviaDayStart } from "../../bolivia-calendar.js";
+import { BOLIVIA_TIME_ZONE, boliviaDate, boliviaDayStart, isBoliviaWeekend } from "../../bolivia-calendar.js";
 import { ValidationError } from "../../middleware/api-errors.js";
 import { isCalendarDate } from "../../middleware/validation.js";
 
@@ -53,6 +53,11 @@ export function createOrderSchedule(env = process.env) {
     const start = requestedFor.getTime();
     const date = hasNotice(start, now) ? boliviaDate(requestedFor) : null;
     if (isCalendarDate(date)) {
+      if (!isBoliviaWeekend(date)) {
+        throw new ValidationError([{
+          field: "requestedFor", message: "Las entregas solo se programan para sábados y domingos en hora de Bolivia.",
+        }]);
+      }
       const { opensAt, closesAt } = businessDay(date);
       if (start >= opensAt && start < closesAt && (start - opensAt) % interval === 0) {
         return { start, end: Math.min(start + interval, closesAt) };
@@ -63,18 +68,19 @@ export function createOrderSchedule(env = process.env) {
     }]);
   }
 
-  async function availableSlots(db, date, now) {
+  async function getAvailability(db, date, now) {
     if (!isCalendarDate(date)) {
       throw new ValidationError([{ field: "date", message: "Indica una fecha válida en formato YYYY-MM-DD." }]);
     }
-    if (date < boliviaDate(new Date(now))) return [];
+    const isOpenDay = isBoliviaWeekend(date);
+    if (!isOpenDay || date < boliviaDate(new Date(now))) return { isOpenDay, slots: [] };
 
     const { midnight, offset, opensAt, closesAt } = businessDay(date);
     const starts = [];
     for (let start = opensAt; start < closesAt; start += interval) {
       if (hasNotice(start, now)) starts.push(start);
     }
-    if (starts.length === 0) return [];
+    if (starts.length === 0) return { isOpenDay, slots: [] };
 
     const orders = await db.order.findMany({
       where: occupiedOrders(starts[0], closesAt), select: { requestedFor: true },
@@ -84,11 +90,12 @@ export function createOrderSchedule(env = process.env) {
       const start = opensAt + Math.floor((requestedFor.getTime() - opensAt) / interval) * interval;
       counts.set(start, (counts.get(start) ?? 0) + 1);
     }
-    return starts.filter((start) => (counts.get(start) ?? 0) < capacity).map((start) => {
+    const slots = starts.filter((start) => (counts.get(start) ?? 0) < capacity).map((start) => {
       const localTime = new Date(start - midnight).toISOString().slice(11, 19);
       return { requestedFor: `${date}T${localTime}${offset}` };
     });
+    return { isOpenDay, slots };
   }
 
-  return { capacity, availableSlots, requireSlot };
+  return { capacity, getAvailability, requireSlot };
 }

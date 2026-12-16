@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { boliviaDate, emptyCheckoutDraft, formatBoliviaDateTime, unavailableSlotMessage, validateCheckout } from '../src/checkout.js'
+import { boliviaDate, closedDayMessage, emptyCheckoutDraft, formatBoliviaDateTime, unavailableSlotMessage, validateCheckout } from '../src/checkout.js'
 
 const universities = [{ universityId: 'udi', name: 'UDI' }]
 const productId = '8507c03c-a41e-4451-b32a-21821d56b728'
@@ -12,13 +12,13 @@ const draft = {
   universityId: 'udi',
   deliveryReference: ' Puerta principal ',
   notes: ' Sin picante ',
-  deliveryDate: '2026-12-04',
-  requestedFor: '2026-12-04T11:00:00-04:00',
+  deliveryDate: '2026-12-05',
+  requestedFor: '2026-12-05T11:00:00-04:00',
 }
-const slots = [draft.requestedFor, '2026-12-04T18:30:00-04:00']
+const slots = [draft.requestedFor, '2026-12-05T18:30:00-04:00']
 
 function validate(changes, items = cart, available = slots) {
-  return validateCheckout({ ...draft, ...changes }, universities, available, items, now)
+  return validateCheckout({ ...draft, ...changes }, universities, { isOpenDay: true, slots: available }, items, now)
 }
 
 test('muestra el horario solicitado en Bolivia aunque el dato venga en UTC', () => {
@@ -40,7 +40,7 @@ test('prepara el pedido con la franja exacta de Express y la cantidad del carrit
       universityId: 'udi',
       deliveryReference: 'Puerta principal',
       notes: 'Sin picante',
-      requestedFor: '2026-12-04T11:00:00-04:00',
+      requestedFor: '2026-12-05T11:00:00-04:00',
       items: [{ productId, quantity: 2 }],
     },
   })
@@ -53,7 +53,7 @@ test('acepta otra franja ofrecida y omite las notas en blanco', () => {
 })
 
 test('un borrador vacío con productos devuelve errores en cada campo obligatorio y ningún pedido', () => {
-  const result = validateCheckout(emptyCheckoutDraft, universities, [], cart, now)
+  const result = validateCheckout(emptyCheckoutDraft, universities, null, cart, now)
   assert.equal(result.order, null)
   assert.deepEqual(Object.keys(result.errors), ['name', 'phone', 'universityId', 'deliveryReference', 'deliveryDate'])
 })
@@ -93,9 +93,17 @@ test('impide avanzar sin selección o cuando Express ya no ofrece la franja', ()
 
 test('rechaza una franja de otro día o que ya empezó', () => {
   const invalid = { errors: { requestedFor: unavailableSlotMessage }, order: null }
-  const otherDay = '2026-12-05T11:00:00-04:00'
+  const otherDay = '2026-12-06T11:00:00-04:00'
   assert.deepEqual(validate({ requestedFor: otherDay }, cart, [otherDay]), invalid)
-  assert.deepEqual(validateCheckout(draft, universities, slots, cart, Date.parse(draft.requestedFor)), invalid)
+  assert.deepEqual(validateCheckout(draft, universities, { isOpenDay: true, slots }, cart, Date.parse(draft.requestedFor)), invalid)
+})
+
+test('informa el cierre e impide revisar o reutilizar un horario de un día laborable', () => {
+  const weekday = { ...draft, deliveryDate: '2026-12-07', requestedFor: '2026-12-07T11:00:00-04:00' }
+  const availability = { isOpenDay: false, slots: [] }
+  const expected = { errors: { requestedFor: closedDayMessage }, order: null }
+  assert.deepEqual(validateCheckout(weekday, universities, availability, cart, now), expected)
+  assert.deepEqual(validateCheckout({ ...weekday, requestedFor: '' }, universities, availability, cart, now), expected)
 })
 
 test('valida contacto, referencia, notas y el carrito no vacío', () => {

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import customerIcon from './assets/checkout/usuario_formulario-04_5feb4b86.svg'
 import paymentIcon from './assets/checkout/forma_de_pago-03_5ad38980.svg'
 import { formatPrice, summarizeCart } from './cart.js'
-import { boliviaDate, isDeliveryDate, unavailableSlotMessage, validateCheckout } from './checkout.js'
+import { boliviaDate, closedDayMessage, isDeliveryDate, unavailableSlotMessage, validateCheckout } from './checkout.js'
 import { CART_HASH, MENU_HASH } from './public-navigation.js'
 import { fetchSlots } from './services/slots.js'
 import { fetchUniversities } from './services/universities.js'
@@ -48,9 +48,10 @@ function CheckoutForm({ products, cart, draft, onDraftChange, onValidated }) {
   const slots = currentAvailability?.slots ?? []
   const loadingSlots = Boolean(date && !currentAvailability)
   const slotError = currentAvailability?.error
+  const closedDay = currentAvailability?.isOpenDay === false
   const selectedSlot = slots.includes(draft.requestedFor) ? draft.requestedFor : ''
-  const requestedForError = errors.requestedFor
-    || (currentAvailability && !slotError && draft.requestedFor && !selectedSlot ? unavailableSlotMessage : '')
+  const requestedForError = !closedDay && (errors.requestedFor
+    || (currentAvailability && !slotError && draft.requestedFor && !selectedSlot ? unavailableSlotMessage : ''))
 
   useEffect(() => {
     const controller = new AbortController()
@@ -74,8 +75,8 @@ function CheckoutForm({ products, cart, draft, onDraftChange, onValidated }) {
 
     async function loadSlots() {
       try {
-        const slots = await fetchSlots(date, controller.signal)
-        if (!controller.signal.aborted) setAvailability({ date, slots })
+        const availability = await fetchSlots(date, controller.signal)
+        if (!controller.signal.aborted) setAvailability({ date, ...availability })
       } catch (cause) {
         if (!controller.signal.aborted) setAvailability({ date, slots: [], error: cause.message })
       }
@@ -151,7 +152,7 @@ function CheckoutForm({ products, cart, draft, onDraftChange, onValidated }) {
     event.preventDefault()
     if (checkRequest.current) return
 
-    const result = validateCheckout(draft, universities, slots, cart)
+    const result = validateCheckout(draft, universities, currentAvailability, cart)
     if (!result.order) {
       showErrors(result.errors)
       return
@@ -163,11 +164,11 @@ function CheckoutForm({ products, cart, draft, onDraftChange, onValidated }) {
     setChecking(true)
 
     try {
-      const confirmedSlots = await fetchSlots(date, controller.signal)
+      const confirmedAvailability = await fetchSlots(date, controller.signal)
       if (controller.signal.aborted) return
 
-      setAvailability({ date, slots: confirmedSlots })
-      const confirmed = validateCheckout(draft, universities, confirmedSlots, cart)
+      setAvailability({ date, ...confirmedAvailability })
+      const confirmed = validateCheckout(draft, universities, confirmedAvailability, cart)
       if (confirmed.order) {
         const university = universities.find(({ universityId }) => universityId === confirmed.order.universityId)
         onValidated(confirmed.order, university.name)
@@ -272,7 +273,7 @@ function CheckoutForm({ products, cart, draft, onDraftChange, onValidated }) {
             <div className="public-checkout-field">
               <label htmlFor="requestedFor">Horarios disponibles</label>
               <select {...fieldProps('requestedFor', 'schedule-help')} value={selectedSlot} disabled={slots.length === 0} required>
-                <option value="">Elige un horario</option>
+                <option value="">{closedDay ? 'Sin horarios' : 'Elige un horario'}</option>
                 {slots.map((slot) => <option key={slot} value={slot}>{slot.slice(11, 16)}</option>)}
               </select>
               <div id="schedule-help" className="public-checkout-help">
@@ -280,10 +281,10 @@ function CheckoutForm({ products, cart, draft, onDraftChange, onValidated }) {
                 {loadingSlots && <p role="status">Consultando horarios…</p>}
                 {slotError && <p role="alert">{slotError}</p>}
                 {currentAvailability && !slotError && slots.length === 0 && (
-                  <p role="status">No hay horarios disponibles para esta fecha.</p>
+                  <p role="status">{closedDay ? closedDayMessage : 'No hay horarios disponibles para esta fecha.'}</p>
                 )}
               </div>
-              {currentAvailability && slots.length === 0 && (
+              {currentAvailability && !closedDay && slots.length === 0 && (
                 <button type="button" onClick={retrySlots}>Reintentar horarios</button>
               )}
               {fieldError('requestedFor')}
@@ -296,7 +297,7 @@ function CheckoutForm({ products, cart, draft, onDraftChange, onValidated }) {
 
         <div className="public-checkout-actions">
           <a href={CART_HASH}>Volver al carrito</a>
-          <button type="submit" disabled={loadingSlots || universities.length === 0}>
+          <button type="submit" disabled={loadingSlots || closedDay || universities.length === 0}>
             {checking ? 'Verificando horario…' : 'Revisar pedido'}
           </button>
         </div>

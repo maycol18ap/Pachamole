@@ -1,5 +1,11 @@
 # Estado actual — registro vivo del proyecto
 
+## 16 de diciembre de 2026 · Horario de fin de semana
+
+- **Rama de revisión.** `feat/horario-fines-de-semana` aplica entregas los sábados y domingos de 11:00 a 19:00 en `America/La_Paz`, con cierre exclusivo. Los clientes pueden reservar durante la semana. El checkout conserva la elección manual de fecha, distingue cierre de falta de franjas y muestra las opciones que devuelve Express. [ADR-028](../architecture/DECISIONES.md) · [Contrato de disponibilidad](../architecture/API_CONTRATO.md#get-apislotsdateyyyy-mm-dd)
+- **Verificación local.** Pasaron 114 pruebas de backend con PostgreSQL descartable, los 14 archivos de pruebas del frontend, lint y el build completo. Brave verificó el calendario y footer a 1440 px y a 390 px en emulación móvil. Ambos flujos completaron un registro de fin de semana y bloquearon fechas entre semana.
+- **Publicación.** Administración tiene pendiente revisar las entregas futuras entre semana. La consulta de solo lectura se verificó con pedidos sintéticos y el seguimiento y los reintentos de pedidos existentes quedaron cubiertos por pruebas. [Consulta y pasos de verificación](ejecuciones/horario-fines-de-semana.md#pedidos-futuros-para-revisión)
+
 ## 15 de diciembre de 2026 · Persistencia de archivos de pago
 
 - **Rama de revisión.** `fix/persistencia-archivos-pago` parte de `85a1664`, merge del PR #91 en `main`. El despliegue de producción registrado en GitHub para ese commit (`8579191327`) figura como `success`. Express usa el bucket privado `pagos-privados` para el QR y los comprobantes y conserva los UUID de PostgreSQL y el cotejo bancario manual. El footer muestra «11:00 a 19:00». [Decisión ADR-027](../architecture/DECISIONES.md)

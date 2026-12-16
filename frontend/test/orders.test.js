@@ -11,8 +11,8 @@ const draft = {
   universityId: 'udi',
   deliveryReference: 'Puerta principal',
   notes: 'Sin picante',
-  deliveryDate: '2026-12-04',
-  requestedFor: '2026-12-04T12:30:00-04:00',
+  deliveryDate: '2026-12-05',
+  requestedFor: '2026-12-05T12:30:00-04:00',
 }
 
 const receipt = {
@@ -26,7 +26,8 @@ const receipt = {
 function prepareOrder() {
   const cart = new Map([[productId, 2]])
   const now = Date.parse('2026-12-04T10:00:00-04:00')
-  const { order } = validateCheckout(draft, universities, [draft.requestedFor], cart, now)
+  const availability = { isOpenDay: true, slots: [draft.requestedFor] }
+  const { order } = validateCheckout(draft, universities, availability, cart, now)
   return order
 }
 
@@ -49,7 +50,7 @@ test('preparar el intento no envía, bloquea el doble clic y consume el intento 
     universityId: 'udi',
     deliveryReference: 'Puerta principal',
     notes: 'Sin picante',
-    requestedFor: '2026-12-04T12:30:00-04:00',
+    requestedFor: '2026-12-05T12:30:00-04:00',
     items: [{ productId, quantity: 2 }],
   })
 
