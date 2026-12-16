@@ -309,7 +309,7 @@ function CheckoutForm({ products, cart, draft, onDraftChange, onValidated }) {
 export default function Checkout(props) {
   return (
     <div className="public-checkout-panel">
-      <div className="public-checkout-title"><h1 tabIndex={-1}>Datos de entrega</h1></div>
+      <div className="public-checkout-title"><h1 tabIndex={-1}>Finalizar pedido</h1></div>
       {props.cart.size > 0 ? (
         <CheckoutForm {...props} />
       ) : (
