@@ -2,7 +2,7 @@
   box-sizing: border-box;
   width: min(100%, 960px);
   margin-inline: auto;
-  padding: clamp(28px, 5vw, 48px) clamp(16px, 3vw, 24px) clamp(40px, 7vw, 80px);
+  padding: clamp(26px, 3.4vw, 40px) clamp(16px, 3vw, 24px) clamp(40px, 7vw, 80px);
 }
 
 .public-deliveries :is(h1, h2) {
@@ -14,45 +14,81 @@
 }
 
 .public-deliveries h1 {
-  font-size: clamp(2.25rem, 6vw, 3rem);
+  font-size: clamp(2rem, 4.25vw, 2.5rem);
   text-align: center;
   text-transform: uppercase;
 }
 
 .public-delivery-notice {
-  max-width: 820px;
+  max-width: 600px;
   margin: 10px auto clamp(20px, 3vw, 28px);
   text-align: left;
 }
 
-.public-delivery-rider {
+.public-delivery-notice-mascot {
   display: block;
-  width: clamp(48px, 8vw, 76px);
+  width: 56px;
   height: auto;
-  margin-inline-start: 14px;
+  margin-inline-start: 16px;
 }
 
 .public-delivery-note {
-  padding: 14px clamp(16px, 3vw, 24px);
-  border-radius: 18px;
+  padding: 12px 16px 15px;
+  border-radius: 18px 18px 24px 24px;
   background: #fff;
   box-shadow: var(--public-shadow);
 }
 
 .public-delivery-note h2 {
   color: var(--public-red);
-  font-size: clamp(1.5rem, 4vw, 1.875rem);
+  font-size: clamp(1.375rem, 3vw, 1.625rem);
 }
 
 .public-delivery-note ul {
   display: grid;
   gap: 6px;
   margin: 8px 0 0;
-  padding-inline-start: 1.2em;
+  padding: 0;
+  list-style: none;
+  color: #444b43;
+  font-size: 0.8125rem;
 }
 
-.public-delivery-note li::marker {
-  color: var(--public-green);
+@media (min-width: 640px) {
+  .public-delivery-note ul {
+    font-size: 0.75rem;
+  }
+}
+
+.public-delivery-note li {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+}
+
+.public-delivery-note strong {
+  color: var(--public-ink);
+  font-weight: 800;
+}
+
+.public-delivery-note-icon {
+  flex: 0 0 20px;
+  width: 20px;
+  height: 20px;
+  object-fit: contain;
+}
+
+.public-delivery-whatsapp-icon {
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: #28712f;
+  color: #fff;
+}
+
+.public-delivery-whatsapp-icon svg {
+  width: 15px;
+  height: 15px;
 }
 
 .public-delivery-points {
