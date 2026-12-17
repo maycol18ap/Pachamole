@@ -211,14 +211,9 @@
 .public-site .public-cart .public-cart-summary a.public-cart-checkout {
   margin-top: 4px;
   padding: 6px 16px;
-  background: #458b43;
   font: 850 clamp(1.3rem, 2.8vw, 1.55rem)/1.1 var(--public-display);
   letter-spacing: 0.03em;
   text-transform: uppercase;
-}
-
-.public-site .public-cart .public-cart-summary a.public-cart-checkout:is(:hover, :active) {
-  background: #377335;
 }
 
 .public-cart-empty {

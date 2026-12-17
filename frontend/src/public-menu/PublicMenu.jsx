@@ -90,7 +90,7 @@ export default function PublicMenu({
 
   return (
     <>
-      <h1 className="public-visually-hidden" id="public-menu-title">Menú de Pachamole Bolivia</h1>
+      <h1 className="public-menu-title" id="public-menu-title">MENÚ</h1>
       {sections.length > 0 && (
         <nav className="public-categories" aria-label="Categorías del menú">
           {sections.map(({ slug, name }) => (

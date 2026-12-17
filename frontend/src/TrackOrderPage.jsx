@@ -24,18 +24,18 @@ export default function TrackOrderPage() {
       <section className="public-checkout-panel public-track-order-card" aria-labelledby="track-order-title">
         <div className="public-checkout-title">
           <h1 id="track-order-title" tabIndex={-1}>Rastrea tu Pedido</h1>
-          <p>Pega el enlace privado que guardaste al hacer tu pedido</p>
+          <p>Ingresa tu código de seguimiento para tu pedido</p>
         </div>
         <form className="public-track-order-form" noValidate onSubmit={submit}>
           <div className="public-checkout-field">
-            <label htmlFor="tracking-input">Enlace de seguimiento</label>
+            <label htmlFor="tracking-input">Código de Pedido</label>
             <div className="public-track-order-input">
               <span className="public-search-icon" aria-hidden="true" />
               <input
                 ref={input}
                 id="tracking-input"
                 type="text"
-                placeholder="Pega aquí tu enlace"
+                placeholder="Rastrear pedido"
                 autoComplete="off"
                 autoCapitalize="none"
                 spellCheck={false}
