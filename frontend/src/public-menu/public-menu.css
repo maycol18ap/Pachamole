@@ -358,6 +358,14 @@
   white-space: nowrap;
 }
 
+.public-site .public-menu-title {
+  margin: 0 0 16px;
+  color: inherit;
+  font: 800 clamp(2.25rem, 6vw, 3rem)/1.1 var(--public-display);
+  letter-spacing: normal;
+  text-align: center;
+}
+
 .public-site .public-categories {
   display: flex;
   flex-wrap: wrap;

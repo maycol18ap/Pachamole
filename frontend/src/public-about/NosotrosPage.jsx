@@ -41,7 +41,7 @@ const storyBlocks = [
 export default function NosotrosPage() {
   return (
     <>
-      <h1>Historia</h1>
+      <h1>NOSOTROS</h1>
       <div className="public-story-blocks">
         {storyBlocks.map(({ id, image, alt, text }) => (
           <article className="public-story" data-story={id} key={id}>
